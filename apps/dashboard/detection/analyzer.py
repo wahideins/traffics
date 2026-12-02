@@ -60,6 +60,7 @@ class TrafficAnalyzer:
         self._jam = None
         self._dir_jam = {"a": None, "b": None}
         self._overlay = []
+        self.on_violation = None  # callback(info, box, frame_size) untuk pelanggaran; dipasang manager
 
         self._date = self._today(clock())
         self._counts = _empty_counts()
@@ -190,7 +191,7 @@ class TrafficAnalyzer:
             if direction is None:
                 direction = zone.direction if zone.direction in ("a", "b") else (tr.direction or "a")
             tr.counted = True
-            self._register_pass(tr.cls, direction, speed, t, zone.name)
+            self._register_pass(tr.cls, direction, speed, t, zone.name, tr)
 
     def _check_zone_wrong_way(self, state, zone, t):
         """Lawan arah di dalam zona: gerak selama kunjungan berlawanan dengan arah yang ditetapkan zona."""
@@ -214,7 +215,7 @@ class TrafficAnalyzer:
             tr.wrong_flagged = True
             self._wrong_today += 1
             self._last_wrong_t = t
-            self._add_event(t, "wrong", f"{CLASS_NAMES[tr.cls]} melawan arah di {zone.name}", zone.name, "high")
+            self._add_event(t, "wrong", f"{CLASS_NAMES[tr.cls]} melawan arah di {zone.name}", zone.name, "high", track=tr, cls=tr.cls)
 
     def _update_zones(self, tracks, width, height, t):
         zones = self.calibration.zones
@@ -496,9 +497,9 @@ class TrafficAnalyzer:
         else:
             return
         tr.counted = True
-        self._register_pass(tr.cls, direction, tr.speed_kmh, t, self._lane(direction))
+        self._register_pass(tr.cls, direction, tr.speed_kmh, t, self._lane(direction), tr)
 
-    def _register_pass(self, cls, direction, speed, t, lane):
+    def _register_pass(self, cls, direction, speed, t, lane, tr=None):
         """Catat satu kendaraan yang lewat: hitungan per arah/kelas, arus, histogram kecepatan, dan pelanggaran."""
         self._counts[direction][cls] += 1
         bucket = self._bucket(t)
@@ -522,6 +523,7 @@ class TrafficAnalyzer:
                     f"{CLASS_NAMES[cls]} {round(speed)} km/j (batas {self.speed_limit})",
                     lane,
                     "high" if over >= 20 else "mid" if over >= 10 else "low",
+                    track=tr, speed=speed, cls=cls,
                 )
 
     def _check_wrong_way(self, tr, road, t):
@@ -549,7 +551,7 @@ class TrafficAnalyzer:
             self._wrong_today += 1
             self._last_wrong_t = t
             lane = self._lane("a" if expected == 1 else "b")
-            self._add_event(t, "wrong", f"{CLASS_NAMES[tr.cls]} melawan arah", lane, "high")
+            self._add_event(t, "wrong", f"{CLASS_NAMES[tr.cls]} melawan arah", lane, "high", track=tr, cls=tr.cls)
 
     def _update_density(self, tracks, frame_area, t):
         total = sum(tr.area for tr in tracks)
@@ -618,5 +620,13 @@ class TrafficAnalyzer:
     def _lane(self, direction):
         return f"Arah A · {self.dir_a}" if direction == "a" else f"Arah B · {self.dir_b}"
 
-    def _add_event(self, t, type_, detail, lane, severity):
+    def _add_event(self, t, type_, detail, lane, severity, *, track=None, speed=None, cls=None):
         self._events.append({"t": t, "type": type_, "detail": detail, "lane": lane, "severity": severity})
+        sink = self.on_violation
+        if sink is not None and type_ in ("speed", "wrong"):
+            info = {"t": t, "type": type_, "detail": detail, "lane": lane, "severity": severity,
+                    "speed": speed, "cls": CLASS_NAMES[cls] if cls is not None else ""}
+            try:
+                sink(info, tuple(track.box) if track is not None else None, self._frame_size)
+            except Exception:  # noqa: BLE001  (klip gagal tak boleh mengganggu analitik)
+                pass

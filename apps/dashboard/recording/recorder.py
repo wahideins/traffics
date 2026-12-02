@@ -118,6 +118,7 @@ class CameraRecorder:
             self._writer = None
             time.sleep(1.0)  # jangan memukul ffmpeg yang rusak tiap frame
             return False
+        rel = self._store.relative(getattr(self._writer, "path", path), rel)
         self._size, self._frames, self._seg_start = size, 0, started
         self._rec_id = self._store.start(self.camera, started, rel, size[0], size[1], self._cfg.record_fps,
                                          getattr(self._writer, "codec", ""))

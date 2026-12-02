@@ -2,8 +2,10 @@
 import threading
 
 from .config import RecordingConfig, load_config
+from .clips import ClipRecorder
 from .recorder import CameraRecorder
 from .store import RecordingStore
+from .violations import ViolationStore
 
 _lock = threading.RLock()
 _manager = None
@@ -26,11 +28,14 @@ def _effective_config() -> RecordingConfig:
 
 
 class RecordingManager:
-    def __init__(self, config=None, store=None, recorder_factory=CameraRecorder):
+    def __init__(self, config=None, store=None, recorder_factory=CameraRecorder, clip_factory=ClipRecorder):
         self.config = config or _effective_config()
         self._store = store
         self._factory = recorder_factory
         self._recorders = {}
+        self._clips = {}
+        self._violations = None
+        self._clip_factory = clip_factory
         self._lock = threading.RLock()
 
     @property
@@ -47,6 +52,27 @@ class RecordingManager:
                 db = Path(_paths["db"] or root.parent / "recordings.sqlite3")
                 self._store = RecordingStore(db, root)
             return self._store
+
+    @property
+    def clips_enabled(self):
+        return self.config.clips_enabled
+
+    @property
+    def violations(self) -> ViolationStore:
+        with self._lock:
+            if self._violations is None:
+                self._violations = ViolationStore(self.store)
+            return self._violations
+
+    def clip_recorder(self, camera):
+        """Perekam klip pelanggaran kamera (dibuat bila perlu). None bila dimatikan."""
+        if not self.clips_enabled:
+            return None
+        with self._lock:
+            rec = self._clips.get(camera)
+            if rec is None:
+                rec = self._clips[camera] = self._clip_factory(camera, self.store, self.violations, self.config)
+            return rec
 
     def recorder(self, camera):
         """Perekam kamera (dibuat bila perlu). None bila perekaman dimatikan."""
@@ -65,18 +91,21 @@ class RecordingManager:
     def stop(self, camera):
         with self._lock:
             rec = self._recorders.pop(camera, None)
-        if rec is not None:
-            rec.stop()
+            clip = self._clips.pop(camera, None)
+        for item in (rec, clip):
+            if item is not None:
+                item.stop()
 
     def shutdown(self):
         with self._lock:
-            codes = list(self._recorders)
+            codes = list(set(self._recorders) | set(self._clips))
         for code in codes:
             self.stop(code)
         with self._lock:
             if self._store is not None:
                 self._store.close()
                 self._store = None
+                self._violations = None
 
 
 def get_recording_manager() -> RecordingManager:

@@ -27,6 +27,18 @@ def is_hls_path(path):
     return (path or "").lower().endswith(".m3u8")
 
 
+# ZoneMinder: /cgi-bin/nph-zms?mode=jpeg&monitor=1 (MJPEG multipart). Juga MJPEG umum.
+_MJPEG_ENDINGS = ("/nph-zms", "/zms", ".mjpg", ".mjpeg")
+
+
+def is_mjpeg_path(path):
+    return (path or "").lower().endswith(_MJPEG_ENDINGS)
+
+
+def is_http_stream_path(path):
+    return is_hls_path(path) or is_mjpeg_path(path)
+
+
 def is_hls_url(url):
     try:
         parts = urlsplit(url or "")
@@ -52,8 +64,8 @@ def split_rtsp_url(raw):
 
     if parts.scheme.lower() not in ALLOWED_SCHEMES:
         raise RtspUrlError("URL harus diawali rtsp://, rtsps://, http:// atau https:// (untuk .m3u8).")
-    if parts.scheme.lower() in HLS_SCHEMES and not is_hls_path(parts.path):
-        raise RtspUrlError("URL http(s) harus menunjuk ke playlist HLS berakhiran .m3u8.")
+    if parts.scheme.lower() in HLS_SCHEMES and not is_http_stream_path(parts.path):
+        raise RtspUrlError("URL http(s) harus berupa playlist HLS (.m3u8) atau stream ZoneMinder (nph-zms) / MJPEG.")
 
     try:
         host = parts.hostname

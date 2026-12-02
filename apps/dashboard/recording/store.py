@@ -42,6 +42,14 @@ class RecordingStore:
             self._db.commit()
         self._recover()
 
+    @property
+    def db(self):
+        return self._db
+
+    @property
+    def lock(self):
+        return self._lock
+
     def close(self):
         with self._lock:
             self._db.close()
@@ -70,6 +78,13 @@ class RecordingStore:
         if self.root.resolve() not in path.parents:
             raise ValueError("Path di luar folder rekaman.")
         return path
+
+    def relative(self, actual, default):
+        """Path relatif (gaya POSIX) dari berkas yang benar-benar ditulis; `default` bila di luar folder."""
+        try:
+            return Path(actual).resolve().relative_to(self.root.resolve()).as_posix()
+        except ValueError:
+            return default
 
     # --- tulis ------------------------------------------------------------
     def start(self, camera, started_at, rel_path, width, height, fps, codec):

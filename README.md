@@ -31,13 +31,20 @@ python manage.py test apps.dashboard
 Selama kamera menyala (dan Perekaman = Nyala di panel Pengaturan), video disimpan per berkas
 (bawaan 5 menit, 10 fps, lebar maks 960 px) di `data/recordings/<kamera>/<tanggal>/`. Indeksnya
 (waktu, durasi, ukuran, status) ada di SQLite `data/recordings.sqlite3` (pustaka standar, tanpa migrasi).
-Dengan `ffmpeg` di PATH hasilnya H.264 dan bisa diputar di browser; tanpa ffmpeg dipakai OpenCV (mp4v,
-cukup diunduh). Bila total melebihi "Batas penyimpanan" (bawaan 20 GB), berkas tertua dihapus otomatis.
+Dengan ffmpeg (PATH atau `imageio-ffmpeg`) hasilnya H.264; tanpa itu OpenCV menulis WebM/VP8. Keduanya bisa diputar di browser. Bila total melebihi "Batas penyimpanan" (bawaan 20 GB), berkas tertua dihapus otomatis.
 Lihat, putar, unduh, dan hapus di Pengaturan > Rekaman. Lokasi: `TRAFFICSENSE_RECORDINGS_DIR`, `TRAFFICSENSE_RECORDINGS_DB`.
+
+## Klip pelanggaran
+
+Tiap pelanggaran kecepatan atau lawan arah menyimpan klip (bawaan 5 detik sebelum + 5 detik sesudah
+kejadian) beserta gambar cuplikan dengan kotak kendaraan, dan dicatat di tabel `violations` pada SQLite yang sama.
+Berjalan sendiri (tidak bergantung perekaman terus-menerus), tetapi butuh deteksi aktif. Pelanggaran yang
+berdekatan berbagi satu klip. Batas bawaan 5 GB; klip tertua dihapus otomatis. Lihat, putar, unduh, hapus di
+Pengaturan > Daftar pelanggaran. "Lihat klip" membuka pemutar dengan verifikasi: **Benar, pelanggaran**, **Salah deteksi**, atau **Reset**, plus catatan opsional dan tombol sebelumnya/berikutnya (otomatis lanjut setelah menilai). Daftar bisa disaring per status; saat batas penyimpanan terlampaui, klip "Salah deteksi" dihapus lebih dulu dan yang terverifikasi paling akhir. Format: H.264 bila ada ffmpeg (di PATH, atau lewat paket `imageio-ffmpeg` di requirements.txt); tanpa itu OpenCV menulis WebM/VP8, yang juga bisa diputar langsung di browser.
 
 ## Kamera RTSP dan HLS (.m3u8)
 
-Selain `rtsp://`, tautan `http(s)://…/playlist.m3u8` (HLS live) juga diterima di dialog Tambah kamera. Frame HLS diatur waktunya sesuai timestamp stream agar kecepatan tidak melonjak saat segmen diunduh serentak. Playlist VOD (berakhir) akan terputus lalu disambung ulang terus-menerus; pakai HLS live. Login Basic untuk HLS hanya bila server menerimanya; token di query string lebih umum.
+Selain `rtsp://`, tautan `http(s)://…/playlist.m3u8` (HLS live) juga diterima di dialog Tambah kamera. Frame HLS diatur waktunya sesuai timestamp stream agar kecepatan tidak melonjak saat segmen diunduh serentak. Stream **ZoneMinder** (`http://server/cgi-bin/nph-zms?mode=jpeg&monitor=1&maxfps=5&user=…&pass=…`, juga `/zms` dan `.mjpg`) diterima sebagai MJPEG; taruh `user`/`pass` di tautan (bagian sandi disamarkan di tampilan). Playlist VOD (berakhir) akan terputus lalu disambung ulang terus-menerus; pakai HLS live. Login Basic untuk HLS hanya bila server menerimanya; token di query string lebih umum.
 
 Klik **Tambah kamera**, isi nama dan tautan RTSP (`rtsp://host:554/path`), nama pengguna/sandi
 (opsional), lalu **Tes koneksi** dan **Simpan**. Kamera tersimpan di `data/cameras.json`

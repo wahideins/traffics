@@ -42,5 +42,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="{% static 'js/main.js' %}"></script>
+<script type="module" src="{% static 'js/main.js' %}?v={{ ASSET_V }}"></script>
 {% endblock %}

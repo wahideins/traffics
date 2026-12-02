@@ -392,6 +392,31 @@ class AnalyzerCountTests(unittest.TestCase):
 class WrongWayTests(unittest.TestCase):
     CAL = dict(axis=[[0.1, 0.7], [0.9, 0.7]], median=[0.5, 0.5])  # A ke kanan di sisi bawah
 
+    def test_pelanggaran_memanggil_callback_dengan_kotak(self):
+        a, clock = make(limit=40)
+        got = []
+        a.on_violation = lambda info, box, size: got.append((info, box, size))
+        drive(a, clock, [("mobil", 100, 600, 384)], 3.0)
+        self.assertEqual(len(got), 1)
+        info, box, size = got[0]
+        self.assertEqual((info["type"], info["cls"]), ("speed", "Mobil"))
+        self.assertGreater(info["speed"], 40)
+        self.assertEqual(len(box), 4)
+        self.assertEqual(size, (W, H))
+
+    def test_callback_rusak_tidak_mengganggu_analitik(self):
+        a, clock = make(limit=40)
+        a.on_violation = lambda *args: 1 / 0
+        drive(a, clock, [("mobil", 100, 600, 384)], 3.0)
+        self.assertEqual(a.snapshot(clock.t)["speed"]["speeding"], 1)
+
+    def test_lawan_arah_memanggil_callback_sekali(self):
+        a, clock = make(cal=calibrated(**self.CAL))
+        got = []
+        a.on_violation = lambda info, box, size: got.append(info["type"])
+        drive(a, clock, [("mobil", 1100, 560, -300)], 3.5)
+        self.assertEqual(got, ["wrong"])
+
     def test_kendaraan_melawan_arah_terdeteksi(self):
         a, clock = make(cal=calibrated(**self.CAL))
         drive(a, clock, [("mobil", 1100, 560, -300)], 3.5)  # di jalur A (bawah) tapi ke kiri

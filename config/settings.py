@@ -7,9 +7,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # --- Keamanan -------------------------------------------------------------
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-ganti-di-produksi")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
-
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "gmsipcamtest.my.id", "animation-lab-test-valuable.trycloudflare.com"]
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+ALLOWED_HOSTS = [
+    host
+    for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+    if host
+]
 
 # --- Aplikasi -------------------------------------------------------------
 INSTALLED_APPS = [
@@ -22,6 +24,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "config.middleware.StaticRevalidateMiddleware",
 ]
 
 ROOT_URLCONF = "config.urls"
@@ -36,6 +39,7 @@ TEMPLATES = [
         "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.request",
+                "config.context.assets",
             ],
         },
     },
