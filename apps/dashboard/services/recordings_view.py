@@ -1,8 +1,8 @@
 """Data rekaman untuk panel admin dan pelayanan berkas dengan Range (tanpa Django; mudah diuji)."""
-import shutil
 from datetime import datetime
 
 from ..recording import get_recording_manager
+from ..recording.writers import PLAYABLE_CODECS, find_ffmpeg
 from .registry import list_cameras
 
 PAGE = 40
@@ -31,7 +31,7 @@ def overview(camera=None, limit=PAGE):
     names = {c.id: c.name for c in list_cameras()}
     info = {
         "enabled": manager.enabled,
-        "has_ffmpeg": shutil.which("ffmpeg") is not None,
+        "has_ffmpeg": find_ffmpeg() is not None,
         "rows": [], "count": 0, "total_size": "0 B", "error": "",
     }
     try:
@@ -51,7 +51,7 @@ def overview(camera=None, limit=PAGE):
             "size": human_size(r["size_bytes"]),
             "status": STATUS_LABEL.get(r["status"], r["status"]),
             "live": r["status"] == "recording",
-            "playable": r["codec"] == "h264",
+            "playable": r["codec"] in PLAYABLE_CODECS,
             "resolution": f"{r['width']}×{r['height']}" if r["width"] else "",
         })
     return info
@@ -91,3 +91,51 @@ def iter_file(path, start, end, chunk=64 * 1024):
                 break
             left -= len(data)
             yield data
+
+
+TYPE_LABEL = {"speed": "Melebihi batas kecepatan", "wrong": "Melawan arah"}
+VIOLATION_STATUS = {"pending": "Menyimpan klip…", "ready": "Siap", "failed": "Klip gagal"}
+
+
+VERIFY_LABEL = {"unverified": "Belum diverifikasi", "confirmed": "Terverifikasi", "rejected": "Salah deteksi"}
+VERIFY_FILTERS = ("unverified", "confirmed", "rejected")
+
+
+def violations_overview(camera=None, type_=None, verification=None, limit=PAGE):
+    manager = get_recording_manager()
+    names = {c.id: c.name for c in list_cameras()}
+    info = {"enabled": manager.clips_enabled, "rows": [], "count": 0, "total_size": "0 B", "error": "",
+            "filter": "", "verify_counts": {"unverified": 0, "confirmed": 0, "rejected": 0}}
+    try:
+        vs = manager.violations
+        if verification not in VERIFY_FILTERS:
+            verification = None
+        rows = vs.list(camera=camera, type_=type_, verification=verification, limit=limit)
+        info["filter"] = verification or ""
+        info["verify_counts"] = vs.counts_by_verification()
+        info["count"] = vs.count()
+        info["total_size"] = human_size(vs.total_bytes())
+    except Exception:  # noqa: BLE001
+        info["error"] = "Basis data pelanggaran tidak bisa dibuka."
+        return info
+    for r in rows:
+        info["rows"].append({
+            "id": r["id"], "camera": names.get(r["camera"], r["camera"]),
+            "when": datetime.fromtimestamp(r["t"]).strftime("%d/%m/%Y %H:%M:%S"),
+            "type": TYPE_LABEL.get(r["type"], r["type"]), "kind": r["type"],
+            "detail": r["detail"], "lane": r["lane"], "severity": r["severity"],
+            "speed": round(r["speed"]) if r["speed"] is not None else "",
+            "status": VIOLATION_STATUS.get(r["status"], r["status"]),
+            "verification": r["verification"], "verify_label": VERIFY_LABEL.get(r["verification"], r["verification"]),
+            "verified_at": datetime.fromtimestamp(r["verified_at"]).strftime("%d/%m/%Y %H:%M") if r["verified_at"] else "",
+            "note": r["verified_note"],
+            "ready": r["status"] == "ready" and bool(r["clip_path"]),
+            "pending": r["status"] == "pending",
+            "has_thumb": bool(r["thumb_path"]),
+            "size": human_size(r["clip_bytes"]) if r["clip_bytes"] else "",
+        })
+    return info
+
+
+def video_type(path):
+    return "video/webm" if str(path).lower().endswith(".webm") else "video/mp4"

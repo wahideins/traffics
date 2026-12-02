@@ -231,6 +231,20 @@ class PengaturanTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_bidang_klip(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            st = SettingsStore(Path(tmp) / "s.json", Path(tmp) / "m")
+            values, errors = st.validate({"clip": "0", "clip_pre_seconds": "8", "clip_post_seconds": "3", "clip_max_gb": "2"})
+            self.assertEqual(errors, {})
+            st.save(values)
+            cfg = st.recording_config()
+            self.assertEqual((cfg.clips_enabled, cfg.clip_pre_seconds, cfg.clip_post_seconds, cfg.clip_max_gb), (False, 8.0, 3.0, 2.0))
+            section = next(s_ for s_ in st.describe() if s_["id"] == "clips")
+            self.assertEqual({f["key"] for f in section["fields"]}, {"clip", "clip_pre_seconds", "clip_post_seconds", "clip_max_gb"})
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_validasi_menolak_di_luar_rentang(self):
         st = SettingsStore("/tmp/x.json", "/tmp/m")
         _, errors = st.validate({"record_fps": "99", "record_segment_minutes": "0"})

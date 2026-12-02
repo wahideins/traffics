@@ -73,6 +73,7 @@ def panel(request):
         "cameras": admin_actions.camera_overview(),
         "system": admin_actions.system_info(),
         "recordings": recordings_view.overview(),
+        "violations": recordings_view.violations_overview(verification=request.GET.get("v", "")),
         "password_set": bool(_password()),
         "has_overrides": bool(store.overrides()),
     })
@@ -233,7 +234,7 @@ def recording_file(request, rec_id):
         return resp
     start, end = span if span else (0, size - 1)
     resp = StreamingHttpResponse(recordings_view.iter_file(path, start, end), status=206 if span else 200,
-                                 content_type="video/mp4")
+                                 content_type=recordings_view.video_type(path))
     resp["Accept-Ranges"] = "bytes"
     resp["Content-Length"] = str(max(end - start + 1, 0))
     if span:
@@ -250,3 +251,68 @@ def recording_delete(request, rec_id):
     if not get_recording_manager().store.delete(rec_id):
         return _json_error("Rekaman tidak ditemukan atau masih direkam.", status=409)
     return JsonResponse({"ok": True})
+
+
+def _violation_file(request, vid, field, content_type, name_suffix):
+    vs = get_recording_manager().violations
+    row = vs.get(vid)
+    if row is None or not row.get(field):
+        raise Http404("Berkas tidak ditemukan")
+    store = get_recording_manager().store
+    try:
+        path = store.full_path(row[field])
+        size = path.stat().st_size
+    except (OSError, ValueError):
+        raise Http404("Berkas tidak ada") from None
+    try:
+        span = recordings_view.parse_range(request.META.get("HTTP_RANGE", ""), size)
+    except ValueError:
+        resp = HttpResponse(status=416)
+        resp["Content-Range"] = f"bytes */{size}"
+        return resp
+    start, end = span if span else (0, size - 1)
+    resp = StreamingHttpResponse(recordings_view.iter_file(path, start, end), status=206 if span else 200,
+                                 content_type=recordings_view.video_type(path) if content_type.startswith("video") else content_type)
+    resp["Accept-Ranges"] = "bytes"
+    resp["Content-Length"] = str(max(end - start + 1, 0))
+    if span:
+        resp["Content-Range"] = f"bytes {start}-{end}/{size}"
+    if request.GET.get("download"):
+        resp["Content-Disposition"] = f'attachment; filename="{path.name}"'
+    resp["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@require_GET
+@admin_only
+def violation_clip(request, vid):
+    return _violation_file(request, vid, "clip_path", "video/mp4", ".mp4")
+
+
+@require_GET
+@admin_only
+def violation_thumb(request, vid):
+    return _violation_file(request, vid, "thumb_path", "image/jpeg", ".jpg")
+
+
+@require_POST
+@admin_only
+def violation_delete(request, vid):
+    if not get_recording_manager().violations.delete(vid):
+        return _json_error("Pelanggaran tidak ditemukan atau klip masih disimpan.", status=409)
+    return JsonResponse({"ok": True})
+
+
+@require_POST
+@admin_only
+def violation_verify(request, vid):
+    decision = request.POST.get("decision", "")
+    try:
+        ok = get_recording_manager().violations.verify(vid, decision, request.POST.get("note", ""))
+    except ValueError as exc:
+        return _json_error(str(exc), status=400)
+    if not ok:
+        return _json_error("Pelanggaran tidak ditemukan atau klip belum selesai.", status=409)
+    return JsonResponse({"ok": True, "verification": decision,
+                         "label": recordings_view.VERIFY_LABEL[decision],
+                         "message": f"Ditandai: {recordings_view.VERIFY_LABEL[decision]}."})

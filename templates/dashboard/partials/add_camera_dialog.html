@@ -10,7 +10,7 @@
 
     <div class="dialog__body">
       {% include "dashboard/components/form_field.html" with name="name" label="Nama kamera" placeholder="Contoh: Simpang Pasar Baru" required=True %}
-      {% include "dashboard/components/form_field.html" with name="rtsp_url" label="Tautan stream (RTSP atau HLS .m3u8)" placeholder="rtsp://192.168.1.20:554/stream1 atau https://host/live/index.m3u8" mono=True required=True inputmode="url" hint="RTSP atau HLS (.m3u8, live). Tanpa nama pengguna dan sandi; isi keduanya di bawah bila perlu." %}
+      {% include "dashboard/components/form_field.html" with name="rtsp_url" label="Tautan stream (RTSP, HLS, atau ZoneMinder)" placeholder="rtsp://192.168.1.20:554/stream1" mono=True required=True inputmode="url" hint="RTSP; HLS (…/index.m3u8); atau ZoneMinder (http://server/cgi-bin/nph-zms?mode=jpeg&monitor=1&maxfps=5&user=…&pass=…). Untuk RTSP isi nama pengguna dan sandi di bawah; untuk ZoneMinder taruh di tautan." %}
 
       <div class="form-grid">
         {% include "dashboard/components/form_field.html" with name="username" label="Nama pengguna" autocomplete="off" %}

@@ -39,6 +39,7 @@ GROUPS = {
     "detection": ("Deteksi", "Model dan ambang yang menentukan apa yang dianggap kendaraan."),
     "tracking": ("Pelacakan dan kepadatan", "Seberapa cepat kendaraan dikenali dan bagaimana kepadatan dihitung."),
     "recording": ("Pengaturan rekaman", "Video disimpan selama kamera menyala, per berkas, dan dicatat di basis data SQLite. Perubahan memulai ulang semua kamera."),
+    "clips": ("Klip pelanggaran", "Potongan video (sebelum dan sesudah kejadian) disimpan tiap ada pelanggaran kecepatan atau lawan arah, dan dicatat di basis data. Perubahan memulai ulang semua kamera."),
     "stream": ("Aliran video", "Pembacaan RTSP dan tayangan ke browser. Perubahan memulai ulang semua kamera."),
 }
 
@@ -88,7 +89,7 @@ FIELDS = (
 )
 FIELDS += (
     Field("record", "recording", "recording", "Perekaman", "choice",
-          "Rekam video selama kamera menyala. Untuk H.264 yang bisa diputar di browser, pasang ffmpeg (harus ada di PATH).",
+          "Rekam video selama kamera menyala. Tanpa ffmpeg, rekaman memakai WebM (VP8) dari OpenCV yang tetap bisa diputar di browser.",
           choices=((1, "Nyala"), (0, "Mati")), env="TRAFFICSENSE_RECORD"),
     Field("record_fps", "recording", "recording", "Frame per detik rekaman", "float",
           "Lebih kecil = berkas lebih kecil dan CPU lebih ringan. Tidak memengaruhi deteksi.",
@@ -102,6 +103,18 @@ FIELDS += (
     Field("record_max_gb", "recording", "recording", "Batas penyimpanan", "float",
           "Bila total rekaman melebihi batas ini, berkas tertua dihapus otomatis. 0 = tanpa batas.",
           minimum=0.0, maximum=100000.0, unit="GB", env="TRAFFICSENSE_RECORD_MAX_GB"),
+)
+FIELDS += (
+    Field("clip", "recording", "clips", "Klip pelanggaran", "choice",
+          "Simpan klip saat ada pelanggaran. Berjalan sendiri, tidak bergantung pada perekaman terus-menerus. Butuh deteksi aktif.",
+          choices=((1, "Nyala"), (0, "Mati")), env="TRAFFICSENSE_CLIP"),
+    Field("clip_pre_seconds", "recording", "clips", "Durasi sebelum kejadian", "float",
+          "Bagian video sebelum pelanggaran yang ikut disimpan.", minimum=0.0, maximum=30.0, unit="detik", env="TRAFFICSENSE_CLIP_PRE"),
+    Field("clip_post_seconds", "recording", "clips", "Durasi sesudah kejadian", "float",
+          "Bagian video sesudah pelanggaran yang ikut disimpan.", minimum=1.0, maximum=30.0, unit="detik", env="TRAFFICSENSE_CLIP_POST"),
+    Field("clip_max_gb", "recording", "clips", "Batas penyimpanan klip", "float",
+          "Bila total klip melebihi batas ini, klip tertua dihapus otomatis. 0 = tanpa batas.",
+          minimum=0.0, maximum=100000.0, unit="GB", env="TRAFFICSENSE_CLIP_MAX_GB"),
 )
 BY_KEY = {f.key: f for f in FIELDS}
 

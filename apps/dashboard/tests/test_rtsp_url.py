@@ -52,6 +52,17 @@ class HlsTests(unittest.TestCase):
         for ok in ("https://cdn.example.com/live/index.m3u8", "http://10.0.0.5:8080/a/B.M3U8?token=abc"):
             split_rtsp_url(ok)
 
+    def test_zoneminder_nph_zms_diterima(self):
+        for ok in ("http://zm.local/cgi-bin/nph-zms?mode=jpeg&monitor=1&scale=100&maxfps=5&user=a&pass=b",
+                   "https://zm.local/zm/cgi-bin/nph-zms?monitor=2", "http://cam/video.mjpg"):
+            split_rtsp_url(ok)
+
+    def test_zoneminder_kata_sandi_disamarkan(self):
+        masked = mask_url("http://zm.local/cgi-bin/nph-zms?mode=jpeg&monitor=1&user=admin&pass=rahasia123&auth=abcdef")
+        self.assertNotIn("rahasia123", masked)
+        self.assertNotIn("abcdef", masked)
+        self.assertIn("monitor=1", masked)
+
     def test_http_tanpa_m3u8_ditolak(self):
         for bad in ("http://x.com/a", "https://x.com/video.mp4", "http://x.com/m3u8"):
             with self.assertRaises(RtspUrlError, msg=bad):

@@ -19,11 +19,14 @@ def ensure_camera(camera):
     pipeline = get_detection_manager().ensure(camera)
     recording = get_recording_manager()
     recorder = recording.recorder(camera.id) if camera.source == "rtsp" else None
+    clip = recording.clip_recorder(camera.id) if (pipeline is not None and camera.source == "rtsp") else None
+    if pipeline is not None:
+        pipeline.analyzer.on_violation = clip.trigger if clip else None
     keep_alive = (pipeline is not None and pipeline.active) or recorder is not None
     return get_manager().ensure(
         camera.id,
         camera.source_url,
-        on_frame=_fan_out(pipeline.submit if pipeline else None, recorder.submit if recorder else None),
+        on_frame=_fan_out(pipeline.submit if pipeline else None, recorder.submit if recorder else None, clip.submit if clip else None),
         annotate=pipeline.annotate if pipeline else None,
         keep_alive=keep_alive,
     )
