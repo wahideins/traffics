@@ -6,9 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from apps.dashboard.services import admin_actions, app_settings
-from apps.dashboard.services.admin_access import (
-    FORBIDDEN, LOGIN, OK, LoginThrottle, decide, password_matches,
-)
+from apps.dashboard.services.admin_access import LoginThrottle, is_admin
 
 try:
     import onnxruntime  # noqa: F401
@@ -91,25 +89,19 @@ class SettingsTests(unittest.TestCase):
 
 
 class AccessTests(unittest.TestCase):
-    def test_tanpa_sandi_hanya_localhost(self):
-        kw = dict(password_set=False, forwarded=False, authenticated=False)
-        self.assertEqual(decide(remote_addr="127.0.0.1", **kw), OK)
-        self.assertEqual(decide(remote_addr="::1", **kw), OK)
-        self.assertEqual(decide(remote_addr="192.168.1.9", **kw), FORBIDDEN)
-        self.assertEqual(decide(remote_addr=None, **kw), FORBIDDEN)
+    @staticmethod
+    def _user(**kw):
+        base = dict(is_authenticated=True, is_active=True, is_staff=False, is_superuser=False)
+        base.update(kw)
+        return type("U", (), base)()
 
-    def test_localhost_lewat_proxy_ditolak(self):
-        self.assertEqual(decide(password_set=False, remote_addr="127.0.0.1", forwarded=True, authenticated=False), FORBIDDEN)
-
-    def test_dengan_sandi_wajib_login(self):
-        self.assertEqual(decide(password_set=True, remote_addr="192.168.1.9", forwarded=False, authenticated=False), LOGIN)
-        self.assertEqual(decide(password_set=True, remote_addr="192.168.1.9", forwarded=False, authenticated=True), OK)
-
-    def test_sandi(self):
-        self.assertTrue(password_matches("rahasia", "rahasia"))
-        self.assertFalse(password_matches("salah", "rahasia"))
-        self.assertFalse(password_matches("", ""))
-        self.assertFalse(password_matches("x", ""))
+    def test_is_admin(self):
+        self.assertTrue(is_admin(self._user(is_staff=True)))
+        self.assertTrue(is_admin(self._user(is_superuser=True)))
+        self.assertFalse(is_admin(self._user()))
+        self.assertFalse(is_admin(self._user(is_staff=True, is_active=False)))
+        self.assertFalse(is_admin(self._user(is_staff=True, is_authenticated=False)))
+        self.assertFalse(is_admin(None))
 
     def test_pembatas_percobaan(self):
         now = [0.0]

@@ -1,58 +1,31 @@
 """Panel admin: pengaturan model/deteksi/stream dan pengelolaan kamera.
 
-Akses: lihat services/admin_access.py. View hanya lapisan tipis; logika di services/admin_actions.py.
+Akses: akun admin (staf/superuser), lihat services/admin_access.py. View hanya lapisan tipis; logika di services/admin_actions.py.
 """
 import json
-import os
 from functools import wraps
 
 from django.http import Http404, HttpResponse, JsonResponse, StreamingHttpResponse
-from django.shortcuts import redirect, render
-from django.urls import reverse
+from django.shortcuts import render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST
 
 from ..detection.model_tools import ModelError
 from ..recording import get_recording_manager
-from ..services import admin_actions, app_settings, camera_admin, recordings_view
-from ..services.admin_access import LOGIN, OK, LoginThrottle, decide, password_matches
-
-COOKIE, SALT, SESSION_SECONDS = "ts_admin", "trafficsense-admin", 8 * 3600
-_throttle = LoginThrottle()
-
-
-def _password():
-    return os.environ.get("TRAFFICSENSE_ADMIN_PASSWORD", "")
-
-
-def _client_ip(request):
-    return request.META.get("REMOTE_ADDR") or ""
-
-
-def _decision(request):
-    authenticated = request.get_signed_cookie(COOKIE, default=None, salt=SALT, max_age=SESSION_SECONDS) == "1"
-    return decide(
-        password_set=bool(_password()),
-        remote_addr=_client_ip(request),
-        forwarded=bool(request.META.get("HTTP_X_FORWARDED_FOR") or request.META.get("HTTP_FORWARDED")),
-        authenticated=authenticated,
-    )
+from ..services import accounts_view, admin_actions, app_settings, camera_admin, recordings_view
+from ..services.admin_access import is_admin
 
 
 def admin_only(view):
-    """Izinkan hanya yang berhak. Halaman HTML diarahkan ke login/penjelasan; endpoint JSON dijawab 401/403."""
+    """Hanya akun admin (staf/superuser). Yang belum masuk sudah dialihkan middleware login."""
 
     @wraps(view)
     def wrapper(request, *args, **kwargs):
-        verdict = _decision(request)
-        if verdict == OK:
+        if is_admin(request.user):
             return view(request, *args, **kwargs)
         wants_json = request.method != "GET" or request.headers.get("Accept", "").startswith("application/json")
-        if wants_json and request.path != reverse("dashboard:admin_panel"):
-            status = 401 if verdict == LOGIN else 403
-            return JsonResponse({"ok": False, "message": "Masuk dulu." if verdict == LOGIN else "Akses ditolak."}, status=status)
-        if verdict == LOGIN:
-            return render(request, "dashboard/admin_login.html", {"error": ""}, status=401)
+        if wants_json:
+            return JsonResponse({"ok": False, "message": "Akses ditolak: butuh akun admin."}, status=403)
         return render(request, "dashboard/admin_forbidden.html", status=403)
 
     return wrapper
@@ -74,7 +47,7 @@ def panel(request):
         "system": admin_actions.system_info(),
         "recordings": recordings_view.overview(),
         "violations": recordings_view.violations_overview(verification=request.GET.get("v", "")),
-        "password_set": bool(_password()),
+        "accounts": accounts_view.overview(request.user),
         "has_overrides": bool(store.overrides()),
     })
 
@@ -112,31 +85,6 @@ def calibration_page(request, code):
 def zone_stats(request, code):
     stats = admin_actions.zone_stats(code)
     return JsonResponse({"ok": stats is not None, "zones": stats or []})
-
-
-@require_POST
-def login(request):
-    ip = _client_ip(request)
-    expected = _password()
-    if not expected:
-        return redirect("dashboard:admin_panel")
-    if not _throttle.allowed(ip):
-        return render(request, "dashboard/admin_login.html", {"error": "Terlalu banyak percobaan. Coba lagi beberapa menit lagi."}, status=429)
-    if not password_matches(request.POST.get("password", ""), expected):
-        _throttle.fail(ip)
-        return render(request, "dashboard/admin_login.html", {"error": "Sandi salah."}, status=401)
-    _throttle.reset(ip)
-    response = redirect("dashboard:admin_panel")
-    response.set_signed_cookie(COOKIE, "1", salt=SALT, max_age=SESSION_SECONDS, httponly=True, samesite="Lax",
-                               secure=request.is_secure())
-    return response
-
-
-@require_POST
-def logout(request):
-    response = redirect("dashboard:admin_panel")
-    response.delete_cookie(COOKIE)
-    return response
 
 
 @require_POST

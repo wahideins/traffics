@@ -8,6 +8,7 @@ from .calibration import from_stored
 from .config import DetectionConfig, load_config
 from .detector import load_detector
 from .pipeline import UNAVAILABLE, DetectionPipeline, PipelineStatus
+from .state_store import FileSlot
 
 LOG = logging.getLogger(__name__)
 
@@ -20,6 +21,14 @@ def _effective_config():
 NO_MODEL = "Model deteksi belum diatur (variabel TRAFFICSENSE_MODEL)."
 
 
+_state_factory = None  # callable(code) -> slot; diatur apps.py ke DbSlot di produksi
+
+
+def set_state_factory(factory):
+    global _state_factory
+    _state_factory = factory
+
+
 class DetectionManager:
     def __init__(self, config=None, *, detector_factory=load_detector, pipeline_factory=DetectionPipeline):
         self._config = config or _effective_config()
@@ -27,6 +36,13 @@ class DetectionManager:
         self._pipeline_factory = pipeline_factory
         self._pipelines = {}
         self._lock = threading.RLock()
+
+    def _state_slot(self, code):
+        if _state_factory is not None:
+            return _state_factory(code)
+        if self._config.state_dir:
+            return FileSlot(Path(self._config.state_dir) / f"{code}.json")
+        return None
 
     @property
     def config(self) -> DetectionConfig:
@@ -54,8 +70,8 @@ class DetectionManager:
                     track_low_conf=self._config.low_conf,
                     full_occupancy=self._config.full_occupancy,
                 )
-                state_path = Path(self._config.state_dir) / f"{camera.id}.json" if self._config.state_dir else None
-                pipeline = self._pipeline_factory(camera.id, analyzer, self._detector_factory, self._config, state_path=state_path)
+                pipeline = self._pipeline_factory(camera.id, analyzer, self._detector_factory, self._config,
+                                                  state=self._state_slot(camera.id))
                 self._pipelines[camera.id] = pipeline
                 pipeline.start()
             return pipeline

@@ -10,12 +10,41 @@ Dashboard memakai Django. Status tahap ini:
 
 ## Menjalankan
 
+Data (kamera, pengaturan, status hitungan, rekaman, pelanggaran, akun) disimpan di **MySQL**.
+
+1. Buat database dan pengguna (MySQL/MariaDB):
+
+```sql
+CREATE DATABASE trafficsense CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER 'trafficsense'@'localhost' IDENTIFIED BY 'ganti-sandi';
+GRANT ALL ON trafficsense.* TO 'trafficsense'@'localhost';
+```
+
+2. Pasang dan jalankan (PowerShell: `$env:NAMA = "nilai"`):
+
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+export TRAFFICSENSE_DB_NAME=trafficsense TRAFFICSENSE_DB_USER=trafficsense TRAFFICSENSE_DB_PASSWORD=ganti-sandi
+# opsional: TRAFFICSENSE_DB_HOST (127.0.0.1), TRAFFICSENSE_DB_PORT (3306)
+python manage.py migrate
+python manage.py createsuperuser     # akun admin
+python manage.py import_data_lama    # hanya bila punya data/ versi lama (cameras.json, settings.json, rekaman); aman diulang, --dry-run untuk simulasi
 python manage.py runserver
 ```
+
+**Versi database:** Django 5.0 (yang dipasang `requirements.txt`) mendukung MariaDB 10.4+ (XAMPP) dan MySQL 8.0+. Django 5.1 ke atas butuh MariaDB 10.5+. Django 5.0 sudah tidak menerima patch keamanan, jadi untuk produksi sebaiknya perbarui MariaDB ke 10.6+ lalu pakai `Django>=5.2,<6.0`.
+
+Coba cepat tanpa MySQL: `TRAFFICSENSE_DB=sqlite`. Bila `mysqlclient` gagal dipasang di Windows, PyMySQL dipakai otomatis (`pip install pymysql`).
+
+## Login dan akun
+
+- Semua halaman butuh login (`/masuk/`); sesi 8 jam. Pengguna biasa hanya melihat dashboard.
+- **Admin** (staf/superuser) juga membuka Pengaturan. Admin dibuat hanya lewat `python manage.py createsuperuser`.
+- Akun pengguna biasa ditambah, diganti sandinya, dinonaktifkan, atau dihapus di Pengaturan → Akun pengguna. Sandi divalidasi (min. 8 karakter, bukan sandi umum); login salah berulang dibatasi sementara.
+- Di belakang HTTPS atur `DJANGO_SECURE_COOKIES=1`.
+- URL kamera (termasuk kredensialnya) tersimpan apa adanya di tabel `dashboard_camera`; batasi akses ke database.
 
 Buka http://127.0.0.1:8000/ . Pilihan kamera, rentang waktu, dan filter kejadian
 ikut tersimpan di URL (`?camera=CAM-02&range=1h&event_type=wrong`).
@@ -238,6 +267,6 @@ Atur model deteksi dan parameter tanpa menyunting environment:
 - **Parameter**: perangkat (CPU/CUDA/DirectML), ukuran masukan, ambang skor, NMS, fps deteksi, pelacakan, kepadatan, serta transport/lebar/kualitas/fps tayangan. Tersimpan di `data/settings.json`; "Kembalikan ke bawaan" menghapusnya. Menyimpan memulai ulang semua kamera.
 - **Kamera**: mulai ulang, reset hitungan, lihat kinerja (fps, ms, perangkat).
 
-Akses: bila `TRAFFICSENSE_ADMIN_PASSWORD` diatur, halaman meminta sandi (PowerShell: `$env:TRAFFICSENSE_ADMIN_PASSWORD = "..."`). Tanpa sandi, hanya bisa dibuka dari komputer server itu sendiri. Bila memakai reverse proxy di mesin yang sama, selalu atur sandi.
+Akses: hanya akun admin (lihat Login dan akun).
 
-Catatan: tambah, hapus, sambung ulang, dan kalibrasi kamera ada di halaman Pengaturan (dengan aturan akses yang sama); dashboard hanya menampilkan video dan analitik.
+Catatan: tambah, hapus, sambung ulang, dan kalibrasi kamera ada di halaman Pengaturan (khusus admin); dashboard hanya menampilkan video dan analitik.

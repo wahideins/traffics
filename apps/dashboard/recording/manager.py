@@ -3,6 +3,7 @@ import threading
 
 from .config import RecordingConfig, load_config
 from .clips import ClipRecorder
+from .db_store import DbRecordingStore, DbViolationStore
 from .recorder import CameraRecorder
 from .store import RecordingStore
 from .violations import ViolationStore
@@ -12,8 +13,8 @@ _manager = None
 _paths = {"db": None, "root": None}
 
 
-def configure(db_path, root):
-    """Set lokasi basis data dan folder rekaman (dipanggil dari pengaturan Django)."""
+def configure(root, db_path=None):
+    """Set folder rekaman. Tanpa db_path: indeks di MySQL (ORM Django); dengan db_path: SQLite (uji)."""
     _paths["db"], _paths["root"] = db_path, root
     reset_recording_manager()
 
@@ -49,8 +50,11 @@ class RecordingManager:
                 from pathlib import Path
 
                 root = Path(_paths["root"] or Path.cwd() / "data" / "recordings")
-                db = Path(_paths["db"] or root.parent / "recordings.sqlite3")
-                self._store = RecordingStore(db, root)
+                if _paths["db"]:
+                    self._store = RecordingStore(_paths["db"], root)
+                else:
+                    self._store = DbRecordingStore(root)
+                    self._store.recover()
             return self._store
 
     @property
@@ -61,7 +65,11 @@ class RecordingManager:
     def violations(self) -> ViolationStore:
         with self._lock:
             if self._violations is None:
-                self._violations = ViolationStore(self.store)
+                if _paths["db"]:
+                    self._violations = ViolationStore(self.store)
+                else:
+                    self._violations = DbViolationStore(self.store)
+                    self._violations.recover()
             return self._violations
 
     def clip_recorder(self, camera):

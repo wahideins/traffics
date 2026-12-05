@@ -1,10 +1,13 @@
 from django.urls import path
 
-from .views import admin_panel, cameras, pages, panels
+from .views import accounts, admin_panel, cameras, pages, panels
 
 app_name = "dashboard"
 
 urlpatterns = [
+    # Masuk / keluar (satu-satunya halaman yang boleh dibuka tanpa login)
+    path("masuk/", accounts.login_view, name="login"),
+    path("keluar/", accounts.logout_view, name="logout"),
     # Halaman penuh
     path("", pages.index, name="index"),
     # Potongan HTML per panel (dipakai JS untuk pembaruan berkala)
@@ -19,8 +22,10 @@ urlpatterns = [
     path("cameras/<slug:code>/delete/", cameras.delete, name="camera_delete"),
     # Panel admin (pengaturan model, deteksi, stream, kamera)
     path("pengaturan/", admin_panel.panel, name="admin_panel"),
-    path("pengaturan/masuk/", admin_panel.login, name="admin_login"),
-    path("pengaturan/keluar/", admin_panel.logout, name="admin_logout"),
+    path("pengaturan/akun/tambah/", accounts.account_add, name="admin_account_add"),
+    path("pengaturan/akun/<int:uid>/sandi/", accounts.account_password, name="admin_account_password"),
+    path("pengaturan/akun/<int:uid>/aktif/", accounts.account_toggle, name="admin_account_toggle"),
+    path("pengaturan/akun/<int:uid>/hapus/", accounts.account_delete, name="admin_account_delete"),
     path("pengaturan/simpan/", admin_panel.save, name="admin_save"),
     path("pengaturan/bawaan/", admin_panel.reset, name="admin_reset"),
     path("pengaturan/kamera/", admin_panel.cameras_fragment, name="admin_cameras"),
