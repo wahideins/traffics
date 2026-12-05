@@ -10,11 +10,12 @@ _store = None
 _lock = threading.Lock()
 
 
-def configure(store_path):
-    """Dipanggil sekali saat aplikasi siap (apps.py) dengan lokasi berkas penyimpanan."""
+def configure(store):
+    """Dipanggil sekali saat aplikasi siap (apps.py). `store`: objek penyimpanan (DbCameraStore),
+    atau path berkas JSON (dipakai uji dan impor data lama)."""
     global _store
     with _lock:
-        _store = CameraStore(store_path)
+        _store = store if hasattr(store, "list") else CameraStore(store)
 
 
 def get_store():

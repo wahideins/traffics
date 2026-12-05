@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Masuk · TrafficSense{% endblock %}
+{% block content %}
+<main class="admin admin--narrow login">
+  <form class="card admin-login" method="post" action="{% url 'dashboard:login' %}" novalidate>
+    {% csrf_token %}
+    <div class="login__brand">
+      <div class="brand__logo">{% include "includes/icon.html" with name="road" size=24 %}</div>
+      <div>
+        <h1 class="card__title">TrafficSense</h1>
+        <p class="card__subtitle">Masuk untuk melihat dashboard lalu lintas.</p>
+      </div>
+    </div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="form-field"><span class="form-field__label">Nama pengguna</span>
+      <input class="input" type="text" name="username" value="{{ username|default:'' }}" autocomplete="username" autocapitalize="none" spellcheck="false" autofocus required></label>
+    <label class="form-field"><span class="form-field__label">Sandi</span>
+      <input class="input" type="password" name="password" autocomplete="current-password" required></label>
+    {% if error %}<p class="form-status form-status--error" role="alert">{{ error }}</p>{% endif %}
+    <button class="btn btn--primary" type="submit">Masuk</button>
+    <p class="admin-sub">Belum punya akun? Minta admin menambahkannya di Pengaturan.</p>
+  </form>
+</main>
+{% endblock %}

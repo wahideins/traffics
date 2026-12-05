@@ -4,11 +4,13 @@ import { initCameraAdmin } from "./modules/camera-admin.js";
 import { qs, qsa } from "./utils/dom.js";
 
 import { initAdminMenu } from "./modules/admin-menu.js";
+import { initAccounts } from "./modules/accounts.js";
 import { initClipViewer } from "./modules/clip-viewer.js";
 
 const root = qs("[data-admin]");
 const menu = initAdminMenu(root);
 initClipViewer(root);
+initAccounts(root);
 const statusEl = qs("[data-admin-status]");
 
 function say(text, kind = "info") {

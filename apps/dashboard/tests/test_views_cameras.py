@@ -2,7 +2,8 @@
 import tempfile
 from pathlib import Path
 
-from django.test import Client, SimpleTestCase
+from django.contrib.auth import get_user_model
+from django.test import Client, TestCase
 from django.urls import reverse
 
 from apps.dashboard.services import registry
@@ -10,11 +11,14 @@ from apps.dashboard.services import registry
 RTSP = "rtsp://10.0.0.5:554/live"
 
 
-class CameraViewTests(SimpleTestCase):
+class CameraViewTests(TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         registry.configure(Path(self.tmp.name) / "cameras.json")
+        User = get_user_model()
+        self.admin = User.objects.create_superuser("admin-uji", password="Sandi-Uji-123")
         self.client = Client(enforce_csrf_checks=True)
+        self.client.force_login(self.admin)
         self.token = self._token()
 
     def tearDown(self):
@@ -119,40 +123,98 @@ class CalibrationViewTests(CameraViewTests):
 
 
 class AdminGateTests(CameraViewTests):
-    """Aksi yang mengubah kamera dan panel pengaturan dijaga sandi/localhost."""
+    """Login wajib; halaman Pengaturan dan aksi kamera hanya untuk admin."""
 
-    def _with_password(self):
-        from unittest import mock
-        patcher = mock.patch.dict("os.environ", {"TRAFFICSENSE_ADMIN_PASSWORD": "sandi-uji"})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+    def _anon(self):
+        self.client = Client(enforce_csrf_checks=True)
+        self.token = self._token()
 
-    def test_tambah_ditolak_401_tanpa_login_bila_ada_sandi(self):
-        self._with_password()
-        self.assertEqual(self._add().status_code, 401)
+    def _as_user(self):
+        user = get_user_model().objects.create_user("biasa", password="Sandi-Uji-123")
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.force_login(user)
+        self.token = self._token()
 
-    def test_login_lalu_tambah_berhasil(self):
-        self._with_password()
-        bad = self.client.post(reverse("dashboard:admin_login"), {"password": "salah"}, HTTP_X_CSRFTOKEN=self.token)
+    def test_dashboard_redirect_ke_login_tanpa_sesi(self):
+        self.client = Client()
+        response = self.client.get(reverse("dashboard:index"))
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response["Location"].startswith(reverse("dashboard:login")))
+
+    def test_skrip_tanpa_sesi_dapat_401_json(self):
+        self.client = Client()
+        response = self.client.get(reverse("dashboard:panel", kwargs={"name": "detection_notice"}), HTTP_ACCEPT="application/json")
+        self.assertEqual(response.status_code, 401)
+        self.assertFalse(response.json()["ok"])
+
+    def test_login_benar_dan_salah(self):
+        self.client = Client()
+        bad = self.client.post(reverse("dashboard:login"), {"username": "admin-uji", "password": "salah"})
         self.assertEqual(bad.status_code, 401)
-        ok = self.client.post(reverse("dashboard:admin_login"), {"password": "sandi-uji"}, HTTP_X_CSRFTOKEN=self.token)
+        ok = self.client.post(reverse("dashboard:login"), {"username": "admin-uji", "password": "Sandi-Uji-123"})
         self.assertEqual(ok.status_code, 302)
+        self.assertEqual(self.client.get(reverse("dashboard:index")).status_code, 200)
+
+    def test_next_eksternal_diabaikan(self):
+        self.client = Client()
+        ok = self.client.post(reverse("dashboard:login"), {"username": "admin-uji", "password": "Sandi-Uji-123", "next": "https://jahat.example/"})
+        self.assertEqual(ok.status_code, 302)
+        self.assertNotIn("jahat", ok["Location"])
+
+    def test_pengguna_biasa_boleh_dashboard_tapi_tidak_pengaturan(self):
+        self._as_user()
+        self.assertEqual(self.client.get(reverse("dashboard:index")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dashboard:admin_panel")).status_code, 403)
+        self.assertEqual(self._add().status_code, 403)
+
+    def test_admin_boleh_pengaturan_dan_tambah(self):
+        self.assertEqual(self.client.get(reverse("dashboard:admin_panel")).status_code, 200)
         self.assertEqual(self._add().status_code, 200)
 
-    def test_panel_butuh_login_bila_ada_sandi(self):
-        self._with_password()
-        self.assertEqual(self.client.get(reverse("dashboard:admin_panel")).status_code, 401)
+    def test_keluar_mengakhiri_sesi(self):
+        self.assertEqual(self._post("dashboard:logout").status_code, 302)
+        self.assertEqual(self.client.get(reverse("dashboard:index")).status_code, 302)
 
-    def test_non_lokal_tanpa_sandi_ditolak_403(self):
-        response = self.client.get(reverse("dashboard:admin_panel"), REMOTE_ADDR="192.168.1.20")
-        self.assertEqual(response.status_code, 403)
 
-    def test_lokal_tanpa_sandi_boleh(self):
-        self.assertEqual(self.client.get(reverse("dashboard:admin_panel")).status_code, 200)
+class AccountAdminTests(CameraViewTests):
+    def _new(self, **over):
+        data = {"username": "petugas1", "password": "Rahasia-Kuat-77", "password2": "Rahasia-Kuat-77"}
+        data.update(over)
+        return self._post("dashboard:admin_account_add", data)
 
-    def test_menonton_tetap_terbuka(self):
-        self._with_password()
-        self.assertEqual(self.client.get(reverse("dashboard:camera_snapshot", kwargs={"code": "CAM-99"})).status_code, 404)
+    def test_tambah_akun_lalu_bisa_login(self):
+        self.assertEqual(self._new().status_code, 200)
+        user = get_user_model().objects.get(username="petugas1")
+        self.assertFalse(user.is_staff or user.is_superuser)
+        other = Client()
+        self.assertEqual(other.post(reverse("dashboard:login"), {"username": "petugas1", "password": "Rahasia-Kuat-77"}).status_code, 302)
+
+    def test_validasi(self):
+        self.assertEqual(self._new(password2="beda").status_code, 400)
+        self.assertEqual(self._new(password="12345678", password2="12345678").status_code, 400)  # sandi umum/angka
+        self._new()
+        self.assertEqual(self._new().status_code, 400)  # nama ganda
+
+    def test_ubah_sandi_nonaktifkan_hapus(self):
+        self._new()
+        uid = get_user_model().objects.get(username="petugas1").pk
+        self.assertEqual(self._post("dashboard:admin_account_password", {"password": "Sandi-Baru-9981", "password2": "Sandi-Baru-9981"}, kwargs={"uid": uid}).status_code, 200)
+        self.assertEqual(self._post("dashboard:admin_account_toggle", kwargs={"uid": uid}).status_code, 200)
+        self.assertFalse(get_user_model().objects.get(pk=uid).is_active)
+        self.assertEqual(self._post("dashboard:admin_account_delete", kwargs={"uid": uid}).status_code, 200)
+        self.assertFalse(get_user_model().objects.filter(pk=uid).exists())
+
+    def test_akun_admin_dan_diri_sendiri_tak_bisa_diubah(self):
+        self.assertEqual(self._post("dashboard:admin_account_delete", kwargs={"uid": self.admin.pk}).status_code, 400)
+        other = get_user_model().objects.create_superuser("admin2", password="Sandi-Uji-123")
+        self.assertEqual(self._post("dashboard:admin_account_toggle", kwargs={"uid": other.pk}).status_code, 400)
+
+    def test_pengguna_biasa_tak_boleh_kelola_akun(self):
+        get_user_model().objects.create_user("biasa", password="Sandi-Uji-123")
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.login(username="biasa", password="Sandi-Uji-123")
+        self.token = self._token()
+        self.assertEqual(self._new().status_code, 403)
 
 
 class DashboardReadOnlyTests(CameraViewTests):

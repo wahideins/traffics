@@ -3,10 +3,7 @@
 Frame yang datang saat inferensi masih berjalan dibuang (selalu memproses yang terbaru),
 sehingga lambatnya model tidak menumpuk antrean maupun memperlambat video.
 """
-import json
 import logging
-import os
-import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -17,6 +14,8 @@ import numpy as np
 from .calibration import polygon_area, zones_bbox
 from .detector import DetectorUnavailable
 from .types import Detection
+
+from .state_store import FileSlot
 
 LOG = logging.getLogger(__name__)
 
@@ -40,12 +39,12 @@ class PipelineStatus:
 
 
 class DetectionPipeline:
-    def __init__(self, code, analyzer, detector_factory, config, *, state_path=None, clock=time.time):
+    def __init__(self, code, analyzer, detector_factory, config, *, state_path=None, state=None, clock=time.time):
         self.code = code
         self.analyzer = analyzer
         self._detector_factory = detector_factory
         self._config = config
-        self._state_path = Path(state_path) if state_path else None
+        self._state = state if state is not None else (FileSlot(state_path) if state_path else None)
         self._clock = clock
 
         self._cond = threading.Condition()
@@ -264,32 +263,30 @@ class DetectionPipeline:
 
     # --- penyimpanan keadaan -----------------------------------------------
     def _load_state(self):
-        if self._state_path is None or not self._state_path.exists():
+        if self._state is None:
             return
         try:
-            self.analyzer.load_state(json.loads(self._state_path.read_text()))
-        except (OSError, ValueError):
-            LOG.warning("Kamera %s: berkas keadaan analitik tidak terbaca, mulai dari nol", self.code)
+            data = self._state.load()
+            if data:
+                self.analyzer.load_state(data)
+        except Exception:  # noqa: BLE001  (berkas/basis data/isi rusak)
+            LOG.warning("Kamera %s: keadaan analitik tidak terbaca, mulai dari nol", self.code)
 
     def _save_state(self):
         self._last_save = time.monotonic()
-        if self._state_path is None:
+        if self._state is None:
             return
         try:
-            self._state_path.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=self._state_path.parent, suffix=".tmp")
-            with os.fdopen(fd, "w") as fh:
-                json.dump(self.analyzer.export_state(), fh)
-            os.replace(tmp, self._state_path)
-        except OSError:
+            self._state.save(self.analyzer.export_state())
+        except Exception:  # noqa: BLE001
             LOG.exception("Kamera %s: gagal menyimpan keadaan analitik", self.code)
 
     def save_now(self):
         self._save_state()
 
     def delete_state(self):
-        if self._state_path is not None:
+        if self._state is not None:
             try:
-                self._state_path.unlink()
-            except OSError:
-                pass
+                self._state.delete()
+            except Exception:  # noqa: BLE001
+                LOG.exception("Kamera %s: gagal menghapus keadaan analitik", self.code)

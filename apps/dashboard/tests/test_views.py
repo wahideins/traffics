@@ -1,13 +1,17 @@
 """Tes view (butuh Django): halaman penuh dan semua panel."""
 import re
 
-from django.test import SimpleTestCase
+from django.contrib.auth import get_user_model
+from django.test import TestCase
 from django.urls import reverse
 
 from apps.dashboard.views.panels import PANEL_TEMPLATES
 
 
-class IndexViewTests(SimpleTestCase):
+class IndexViewTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_user("pengamat", password="Sandi-Uji-123"))
+
     def test_halaman_utama_ok(self):
         response = self.client.get(reverse("dashboard:index"))
         self.assertEqual(response.status_code, 200)
@@ -30,7 +34,10 @@ class IndexViewTests(SimpleTestCase):
             self.assertNotRegex(style, r"\d,\d", msg=f"Desimal berkoma di style: {style}")
 
 
-class PanelViewTests(SimpleTestCase):
+class PanelViewTests(TestCase):
+    def setUp(self):
+        self.client.force_login(get_user_model().objects.create_user("pengamat", password="Sandi-Uji-123"))
+
     def test_semua_panel_mengembalikan_html_dengan_atribut_data_panel(self):
         for name in PANEL_TEMPLATES:
             with self.subTest(panel=name):

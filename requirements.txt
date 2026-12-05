@@ -1,4 +1,5 @@
-Django>=5.0,<6.0
+Django>=5.0,<5.1   # 5.1+ butuh MariaDB 10.5+; 5.0 masih mendukung MariaDB 10.4 (XAMPP)
+mysqlclient>=2.2  # driver MySQL; bila gagal dipasang: pip install PyMySQL (dipakai otomatis)
 opencv-python-headless>=4.8
 numpy>=1.26
 onnxruntime>=1.17

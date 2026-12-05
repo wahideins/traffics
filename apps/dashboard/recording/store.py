@@ -8,6 +8,8 @@ import sqlite3
 import threading
 from pathlib import Path
 
+from .paths import RootedPaths
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS recordings (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -28,7 +30,7 @@ COLUMNS = ("id", "camera", "started_at", "ended_at", "duration", "frames", "size
            "width", "height", "fps", "codec", "status")
 
 
-class RecordingStore:
+class RecordingStore(RootedPaths):
     def __init__(self, db_path, root):
         self.db_path = Path(db_path)
         self.root = Path(root)
@@ -65,26 +67,6 @@ class RecordingStore:
                     (size, row["id"]),
                 )
             self._db.commit()
-
-    def _size(self, rel):
-        try:
-            return os.path.getsize(self.root / rel)
-        except OSError:
-            return 0
-
-    def full_path(self, rel):
-        """Path absolut di dalam folder rekaman; ValueError bila keluar dari folder."""
-        path = (self.root / rel).resolve()
-        if self.root.resolve() not in path.parents:
-            raise ValueError("Path di luar folder rekaman.")
-        return path
-
-    def relative(self, actual, default):
-        """Path relatif (gaya POSIX) dari berkas yang benar-benar ditulis; `default` bila di luar folder."""
-        try:
-            return Path(actual).resolve().relative_to(self.root.resolve()).as_posix()
-        except ValueError:
-            return default
 
     # --- tulis ------------------------------------------------------------
     def start(self, camera, started_at, rel_path, width, height, fps, codec):

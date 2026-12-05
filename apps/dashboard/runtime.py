@@ -65,18 +65,23 @@ def stop_camera(code, *, delete_state=False):
 
 
 def start_all():
-    """Nyalakan semua kamera RTSP yang tersimpan bila deteksi aktif (agar penghitungan 24 jam tak bergantung penonton)."""
-    detection = get_detection_manager()
-    if not ((detection.enabled and detection.config.autostart) or get_recording_manager().enabled):
+    """Nyalakan semua kamera RTSP yang tersimpan bila deteksi/perekaman aktif (agar penghitungan 24 jam tak bergantung penonton)."""
+    try:
+        detection = get_detection_manager()
+        if not ((detection.enabled and detection.config.autostart) or get_recording_manager().enabled):
+            return []
+        cameras = list_cameras()
+    except Exception:  # noqa: BLE001
+        LOG.exception("Kamera tidak bisa dimulai: basis data belum siap? (jalankan: python manage.py migrate)")
         return []
     started = []
-    for camera in list_cameras():
+    for camera in cameras:
         if camera.source == "rtsp":
             try:
                 ensure_camera(camera)
                 started.append(camera.id)
             except Exception:  # noqa: BLE001
-                LOG.exception("Gagal menyalakan kamera %s", camera.id)
+                LOG.exception("Kamera %s gagal dimulai", camera.id)
     return started
 
 

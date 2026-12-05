@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..detection.config import DetectionConfig, load_config as load_detection_env
+from .dbutil import db_op
 from ..recording.config import RecordingConfig, load_config as load_recording_env
 from ..streaming.config import StreamConfig, load_config as load_stream_env
 
@@ -136,7 +137,7 @@ def _atomic_write(path: Path, text: str):
 
 class SettingsStore:
     def __init__(self, path, models_dir):
-        self.path = Path(path)
+        self.path = Path(path) if path is not None else None
         self.models_dir = Path(models_dir)
         self._lock = threading.RLock()
 
@@ -281,12 +282,52 @@ class SettingsStore:
         return sections
 
 
+class DbSettingsStore(SettingsStore):
+    """Pengaturan di basis data (baris AppConfig 'overrides'), menggantikan data/settings.json."""
+
+    KEY = "overrides"
+
+    def __init__(self, models_dir):
+        super().__init__(None, models_dir)
+
+    @db_op
+    def overrides(self):
+        from ..models import AppConfig
+
+        with self._lock:
+            row = AppConfig.objects.filter(key=self.KEY).first()
+            data = row.value if row else None
+            try:
+                values = data["values"]
+                if data.get("version") != SETTINGS_VERSION or not isinstance(values, dict):
+                    return {}
+            except (KeyError, TypeError, AttributeError):
+                return {}
+            return self._clean_stored(values)
+
+    @db_op
+    def save(self, values):
+        from ..models import AppConfig
+
+        with self._lock:
+            AppConfig.objects.update_or_create(
+                key=self.KEY, defaults={"value": {"version": SETTINGS_VERSION, "values": values}})
+
+    @db_op
+    def reset(self):
+        from ..models import AppConfig
+
+        with self._lock:
+            AppConfig.objects.filter(key=self.KEY).delete()
+
+
 _store: Optional[SettingsStore] = None
 
 
-def configure(path, models_dir):
+def configure(path_or_store, models_dir=None):
+    """configure(DbSettingsStore(models_dir)) di produksi; configure(path, models_dir) untuk berkas JSON (uji)."""
     global _store
-    _store = SettingsStore(path, models_dir)
+    _store = path_or_store if isinstance(path_or_store, SettingsStore) else SettingsStore(path_or_store, models_dir)
     return _store
 
 
