@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import accounts, admin_panel, cameras, pages, panels
+from .views.verifier import queue as verifier
 
 app_name = "dashboard"
 
@@ -8,6 +9,11 @@ urlpatterns = [
     # Masuk / keluar (satu-satunya halaman yang boleh dibuka tanpa login)
     path("masuk/", accounts.login_view, name="login"),
     path("keluar/", accounts.logout_view, name="logout"),
+    # Verifikator (folder terpisah: views/verifier, templates/verifier, static/*/verifier)
+    path("verifikasi/", verifier.queue, name="verifier"),
+    path("verifikasi/<int:vid>/klip/", verifier.clip, name="verifier_clip"),
+    path("verifikasi/<int:vid>/gambar/", verifier.thumb, name="verifier_thumb"),
+    path("verifikasi/<int:vid>/putusan/", verifier.verify, name="verifier_verify"),
     # Halaman penuh
     path("", pages.index, name="index"),
     # Potongan HTML per panel (dipakai JS untuk pembaruan berkala)
@@ -22,6 +28,7 @@ urlpatterns = [
     path("cameras/<slug:code>/delete/", cameras.delete, name="camera_delete"),
     # Panel admin (pengaturan model, deteksi, stream, kamera)
     path("pengaturan/", admin_panel.panel, name="admin_panel"),
+    path("pengaturan/akun/<int:uid>/peran/", accounts.account_role, name="admin_account_role"),
     path("pengaturan/akun/tambah/", accounts.account_add, name="admin_account_add"),
     path("pengaturan/akun/<int:uid>/sandi/", accounts.account_password, name="admin_account_password"),
     path("pengaturan/akun/<int:uid>/aktif/", accounts.account_toggle, name="admin_account_toggle"),

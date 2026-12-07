@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Verifikasi pelanggaran · TrafficSense{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'css/verifier/verifier.css' %}?v={{ ASSET_V }}">{% endblock %}
+{% block content %}
+<main class="vf" data-verifier>
+  <header class="vf-head">
+    <div>
+      <h1 class="admin-title">Verifikasi pelanggaran</h1>
+      <p class="admin-sub">Tonton klip, lalu tandai benar pelanggaran atau salah deteksi. Hasilnya dipakai untuk menilai akurasi deteksi.</p>
+    </div>
+    <div class="admin-head__side">
+      <a class="btn btn--ghost" href="{% url 'dashboard:index' %}">Dashboard</a>
+      {% if user.is_staff or user.is_superuser %}<a class="btn btn--ghost" href="{% url 'dashboard:admin_panel' %}">Pengaturan</a>{% endif %}
+      <form class="app-header__user" method="post" action="{% url 'dashboard:logout' %}">{% csrf_token %}
+        <span class="app-header__who">{{ user.get_username }}</span>
+        <button class="btn btn--ghost" type="submit">Keluar</button>
+      </form>
+    </div>
+  </header>
+
+  {% if q.error %}<p class="form-status form-status--error">{{ q.error }}</p>{% endif %}
+  {% if not q.enabled %}<p class="admin-sub">Perekaman klip pelanggaran sedang nonaktif; klip baru tidak dibuat sampai admin mengaktifkannya.</p>{% endif %}
+
+  <nav class="vf-tabs" aria-label="Status verifikasi">
+    {% for key, label in q.statuses %}
+      <a class="vf-tab{% if q.filters.status == key %} is-active{% endif %}" data-tab="{{ key }}"
+         href="?status={{ key }}{% if q.filters.camera %}&camera={{ q.filters.camera }}{% endif %}{% if q.filters.type %}&type={{ q.filters.type }}{% endif %}">
+        {{ label }}{% if key != "all" %} <span class="vf-count" data-count="{{ key }}">{% if key == "unverified" %}{{ q.counts.unverified }}{% elif key == "confirmed" %}{{ q.counts.confirmed }}{% else %}{{ q.counts.rejected }}{% endif %}</span>{% endif %}
+      </a>
+    {% endfor %}
+  </nav>
+
+  <form class="vf-filters" method="get">
+    <input type="hidden" name="status" value="{{ q.filters.status }}">
+    <label>Kamera
+      <select class="input" name="camera" data-autosubmit>
+        <option value="">Semua</option>
+        {% for c in q.cameras %}<option value="{{ c.code }}"{% if c.code == q.filters.camera %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select></label>
+    <label>Jenis
+      <select class="input" name="type" data-autosubmit>
+        <option value="">Semua</option>
+        {% for t in q.types %}<option value="{{ t.code }}"{% if t.code == q.filters.type %} selected{% endif %}>{{ t.label }}</option>{% endfor %}
+      </select></label>
+    <noscript><button class="btn btn--primary" type="submit">Terapkan</button></noscript>
+  </form>
+
+  {% if q.rows %}
+  <ul class="vf-grid" data-list>
+    {% for v in q.rows %}
+    <li class="vf-card" data-violation data-id="{{ v.id }}"
+        data-clip-url="{% url 'dashboard:verifier_clip' vid=v.id %}" data-verify-url="{% url 'dashboard:verifier_verify' vid=v.id %}"
+        data-verification="{{ v.verification }}" data-note="{{ v.note }}" data-by="{{ v.verified_by }}"
+        data-type="{{ v.type }}" data-detail="{{ v.detail }}" data-camera="{{ v.camera }}" data-when="{{ v.when }}" data-lane="{{ v.lane }}"
+        data-speed="{{ v.speed }}" data-cls="{{ v.cls }}">
+      <button type="button" class="vf-card__open" data-open aria-label="Lihat klip {{ v.type }} {{ v.when }}">
+        {% if v.has_thumb %}<img src="{% url 'dashboard:verifier_thumb' vid=v.id %}" alt="" loading="lazy" width="320" height="180">{% else %}<span class="vf-card__noimg">Tanpa gambar</span>{% endif %}
+        <span class="vf-card__play" aria-hidden="true">▶</span>
+      </button>
+      <div class="vf-card__body">
+        <div class="vf-card__top"><strong>{{ v.type }}</strong>
+          <span class="admin-verify admin-verify--{{ v.verification }}" data-badge>{{ v.verify_label }}</span></div>
+        <div class="admin-sub">{{ v.camera }} · {{ v.when }}</div>
+        <div class="admin-sub">{{ v.detail }}{% if v.lane %} · {{ v.lane }}{% endif %}</div>
+        <div class="admin-sub" data-meta>{% if v.verified_by %}Oleh {{ v.verified_by }}{% if v.verified_at %} · {{ v.verified_at }}{% endif %}{% endif %}{% if v.note %} · {{ v.note }}{% endif %}</div>
+      </div>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="vf-empty">{% if q.filters.status == "unverified" %}Tidak ada klip yang menunggu verifikasi. 🎉{% else %}Tidak ada klip dengan filter ini.{% endif %}</p>
+  {% endif %}
+
+  {% if q.pager.pages > 1 %}
+  <nav class="vf-pager" aria-label="Halaman">
+    {% if q.pager.has_prev %}<a class="btn btn--ghost" href="?status={{ q.filters.status }}&camera={{ q.filters.camera }}&type={{ q.filters.type }}&page={{ q.pager.page|add:'-1' }}">← Sebelumnya</a>{% endif %}
+    <span class="admin-sub">Halaman {{ q.pager.page }} dari {{ q.pager.pages }} · {{ q.pager.total }} klip</span>
+    {% if q.pager.has_next %}<a class="btn btn--ghost" href="?status={{ q.filters.status }}&camera={{ q.filters.camera }}&type={{ q.filters.type }}&page={{ q.pager.page|add:'1' }}">Berikutnya →</a>{% endif %}
+  </nav>
+  {% endif %}
+
+  <dialog class="dialog dialog--wide" id="vf-viewer" aria-labelledby="vf-title" data-viewer>
+    <div class="dialog__form">
+      <header class="dialog__head">
+        <h2 class="card__title" id="vf-title" data-title>Klip pelanggaran</h2>
+        <button type="button" class="dialog__close" data-close aria-label="Tutup">×</button>
+      </header>
+      <div class="dialog__body">
+        <video class="clip-video" data-video controls playsinline preload="metadata"></video>
+        <p class="admin-sub" data-info></p>
+        <p class="admin-sub" data-videoerr hidden>Klip tidak bisa diputar di browser ini. Coba browser lain atau minta admin memeriksa format klip.</p>
+        <p>Status: <span class="admin-verify" data-badge-big></span> <span class="admin-sub" data-by></span></p>
+        <label class="form-field"><span class="form-field__label">Catatan (opsional)</span>
+          <input class="input" type="text" maxlength="300" data-note placeholder="Contoh: pelat terbaca, kendaraan dinas"></label>
+        <p class="form-status" data-status role="status" aria-live="polite"></p>
+        <p class="admin-sub vf-keys">Pintasan: <kbd>B</kbd> benar · <kbd>S</kbd> salah deteksi · <kbd>R</kbd> reset · <kbd>←</kbd> <kbd>→</kbd> pindah klip</p>
+      </div>
+      <footer class="dialog__foot">
+        <button type="button" class="btn btn--ghost" data-prev>← Sebelumnya</button>
+        <button type="button" class="btn btn--ghost" data-next>Berikutnya →</button>
+        <span class="dialog__spacer"></span>
+        <button type="button" class="btn btn--ghost" data-decide="unverified">Reset</button>
+        <button type="button" class="btn btn--danger" data-decide="rejected">Salah deteksi</button>
+        <button type="button" class="btn btn--primary" data-decide="confirmed">Benar, pelanggaran</button>
+      </footer>
+    </div>
+  </dialog>
+</main>
+{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/verifier/verifier.js' %}?v={{ ASSET_V }}"></script>{% endblock %}

@@ -7,6 +7,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from ..services import accounts_view
+from ..services.verifier.access import is_verifier_only
 from ..services.admin_access import LoginThrottle
 from .admin_panel import admin_only
 
@@ -48,7 +49,7 @@ def login_view(request):
             "next": target, "username": username, "error": "Nama pengguna atau sandi salah."}, status=401)
     _throttle.reset(user_key)
     login(request, user)
-    return redirect(target or "dashboard:index")
+    return redirect(target or ("dashboard:verifier" if is_verifier_only(user) else "dashboard:index"))
 
 
 @require_POST
@@ -80,6 +81,12 @@ def account_password(request, uid):
 @admin_only
 def account_toggle(request, uid):
     return _result(*accounts_view.toggle_active(uid, request.user))
+
+
+@require_POST
+@admin_only
+def account_role(request, uid):
+    return _result(*accounts_view.set_role(uid, request.POST, request.user))
 
 
 @require_POST

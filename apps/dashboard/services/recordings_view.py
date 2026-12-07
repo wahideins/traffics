@@ -101,6 +101,25 @@ VERIFY_LABEL = {"unverified": "Belum diverifikasi", "confirmed": "Terverifikasi"
 VERIFY_FILTERS = ("unverified", "confirmed", "rejected")
 
 
+def violation_row(r, names):
+    return {
+        "id": r["id"], "camera": names.get(r["camera"], r["camera"]), "camera_code": r["camera"],
+        "when": datetime.fromtimestamp(r["t"]).strftime("%d/%m/%Y %H:%M:%S"),
+        "type": TYPE_LABEL.get(r["type"], r["type"]), "kind": r["type"],
+        "detail": r["detail"], "lane": r["lane"], "severity": r["severity"], "cls": r.get("cls") or "",
+        "speed": round(r["speed"]) if r["speed"] is not None else "",
+        "status": VIOLATION_STATUS.get(r["status"], r["status"]),
+        "verification": r["verification"], "verify_label": VERIFY_LABEL.get(r["verification"], r["verification"]),
+        "verified_at": datetime.fromtimestamp(r["verified_at"]).strftime("%d/%m/%Y %H:%M") if r["verified_at"] else "",
+        "verified_by": r.get("verified_by") or "",
+        "note": r["verified_note"],
+        "ready": r["status"] == "ready" and bool(r["clip_path"]),
+        "pending": r["status"] == "pending",
+        "has_thumb": bool(r["thumb_path"]),
+        "size": human_size(r["clip_bytes"]) if r["clip_bytes"] else "",
+    }
+
+
 def violations_overview(camera=None, type_=None, verification=None, limit=PAGE):
     manager = get_recording_manager()
     names = {c.id: c.name for c in list_cameras()}
@@ -118,22 +137,7 @@ def violations_overview(camera=None, type_=None, verification=None, limit=PAGE):
     except Exception:  # noqa: BLE001
         info["error"] = "Basis data pelanggaran tidak bisa dibuka."
         return info
-    for r in rows:
-        info["rows"].append({
-            "id": r["id"], "camera": names.get(r["camera"], r["camera"]),
-            "when": datetime.fromtimestamp(r["t"]).strftime("%d/%m/%Y %H:%M:%S"),
-            "type": TYPE_LABEL.get(r["type"], r["type"]), "kind": r["type"],
-            "detail": r["detail"], "lane": r["lane"], "severity": r["severity"],
-            "speed": round(r["speed"]) if r["speed"] is not None else "",
-            "status": VIOLATION_STATUS.get(r["status"], r["status"]),
-            "verification": r["verification"], "verify_label": VERIFY_LABEL.get(r["verification"], r["verification"]),
-            "verified_at": datetime.fromtimestamp(r["verified_at"]).strftime("%d/%m/%Y %H:%M") if r["verified_at"] else "",
-            "note": r["verified_note"],
-            "ready": r["status"] == "ready" and bool(r["clip_path"]),
-            "pending": r["status"] == "pending",
-            "has_thumb": bool(r["thumb_path"]),
-            "size": human_size(r["clip_bytes"]) if r["clip_bytes"] else "",
-        })
+    info["rows"] = [violation_row(r, names) for r in rows]
     return info
 
 

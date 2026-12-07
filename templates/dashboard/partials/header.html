@@ -11,9 +11,10 @@
   {% include "dashboard/partials/camera_tabs.html" %}
 
   <div class="app-header__side">
+    {% if is_verifier %}<a class="btn btn--ghost btn--icon" href="{% url 'dashboard:verifier' %}">Verifikasi</a>{% endif %}
     {% if user.is_staff or user.is_superuser %}<a class="btn btn--ghost btn--icon" href="{% url 'dashboard:admin_panel' %}">Pengaturan</a>{% endif %}
     <form class="app-header__user" method="post" action="{% url 'dashboard:logout' %}">{% csrf_token %}
-      <!-- <span class="app-header__who" title="Akun yang sedang masuk">{{ user.get_username }}</span> -->
+      <span class="app-header__who" title="Akun yang sedang masuk">{{ user.get_username }}</span>
       <button class="btn btn--ghost btn--icon" type="submit">Keluar</button>
     </form>
     <span class="pill">Kamera demo: data simulasi</span>

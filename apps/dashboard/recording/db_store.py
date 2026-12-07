@@ -12,7 +12,7 @@ from .violations import NOTE_MAX, VERIFICATIONS
 REC_COLUMNS = ("id", "camera", "started_at", "ended_at", "duration", "frames", "size_bytes", "path",
                "width", "height", "fps", "codec", "status")
 VIO_COLUMNS = ("id", "camera", "t", "type", "detail", "lane", "severity", "speed", "cls", "clip_path",
-               "thumb_path", "clip_bytes", "status", "verification", "verified_at", "verified_note")
+               "thumb_path", "clip_bytes", "status", "verification", "verified_at", "verified_note", "verified_by")
 
 
 class DbRecordingStore(RootedPaths):
@@ -181,10 +181,17 @@ class DbViolationStore:
         return list(qs.order_by("-t").values(*VIO_COLUMNS)[int(offset): int(offset) + int(limit)])
 
     @db_op
-    def count(self):
+    def count(self, camera=None, type_=None, verification=None):
         from ..models import Violation
 
-        return Violation.objects.count()
+        qs = Violation.objects.all()
+        if camera:
+            qs = qs.filter(camera=camera)
+        if type_:
+            qs = qs.filter(type=type_)
+        if verification:
+            qs = qs.filter(verification=verification)
+        return qs.count()
 
     @db_op
     def total_bytes(self):
@@ -232,7 +239,7 @@ class DbViolationStore:
         return removed
 
     @db_op
-    def verify(self, vid, decision, note="", now=None):
+    def verify(self, vid, decision, note="", now=None, by=""):
         """Tandai hasil pemeriksaan manual. decision: confirmed | rejected | unverified (reset)."""
         import time
 
@@ -244,7 +251,8 @@ class DbViolationStore:
         updated = Violation.objects.filter(id=vid).exclude(status="pending").update(
             verification=decision,
             verified_at=None if decision == "unverified" else (now or time.time()),
-            verified_note="" if decision == "unverified" else note)
+            verified_note="" if decision == "unverified" else note,
+            verified_by="" if decision == "unverified" else (by or "")[:150])
         return updated > 0
 
     @db_op

@@ -21,7 +21,7 @@ CREATE INDEX IF NOT EXISTS idx_vio_time ON violations (t DESC);
 CREATE INDEX IF NOT EXISTS idx_vio_camera ON violations (camera, t DESC);
 """
 COLUMNS = ("id", "camera", "t", "type", "detail", "lane", "severity", "speed", "cls",
-           "clip_path", "thumb_path", "clip_bytes", "status", "verification", "verified_at", "verified_note")
+           "clip_path", "thumb_path", "clip_bytes", "status", "verification", "verified_at", "verified_note", "verified_by")
 VERIFICATIONS = ("unverified", "confirmed", "rejected")
 NOTE_MAX = 300
 # Kolom yang ditambahkan setelah rilis pertama: dimigrasikan pada basis data lama.
@@ -29,6 +29,7 @@ MIGRATIONS = (
     ("verification", "TEXT NOT NULL DEFAULT 'unverified'"),
     ("verified_at", "REAL"),
     ("verified_note", "TEXT NOT NULL DEFAULT ''"),
+    ("verified_by", "TEXT NOT NULL DEFAULT ''"),
 )
 
 
@@ -74,7 +75,7 @@ class ViolationStore:
             row = self._s.db.execute("SELECT * FROM violations WHERE id = ?", (vid,)).fetchone()
         return {c: row[c] for c in COLUMNS} if row else None
 
-    def verify(self, vid, decision, note="", now=None):
+    def verify(self, vid, decision, note="", now=None, by=""):
         """Tandai hasil pemeriksaan manual. decision: confirmed | rejected | unverified (reset)."""
         import time
 
@@ -83,9 +84,10 @@ class ViolationStore:
         note = (note or "").strip()[:NOTE_MAX]
         with self._s.lock:
             cur = self._s.db.execute(
-                "UPDATE violations SET verification = ?, verified_at = ?, verified_note = ? WHERE id = ? AND status != 'pending'",
+                "UPDATE violations SET verification = ?, verified_at = ?, verified_note = ?, verified_by = ? WHERE id = ? AND status != 'pending'",
                 (decision, None if decision == "unverified" else (now or time.time()),
-                 "" if decision == "unverified" else note, vid),
+                 "" if decision == "unverified" else note,
+                 "" if decision == "unverified" else (by or "")[:150], vid),
             )
             self._s.db.commit()
             return cur.rowcount > 0
@@ -111,9 +113,14 @@ class ViolationStore:
             rows = self._s.db.execute(sql, args + [int(limit), int(offset)]).fetchall()
         return [{c: r[c] for c in COLUMNS} for r in rows]
 
-    def count(self):
+    def count(self, camera=None, type_=None, verification=None):
+        where, args = [], []
+        for col, val in (("verification", verification), ("camera", camera), ("type", type_)):
+            if val:
+                where.append(f"{col} = ?"); args.append(val)
+        sql = "SELECT COUNT(*) FROM violations" + (" WHERE " + " AND ".join(where) if where else "")
         with self._s.lock:
-            return self._s.db.execute("SELECT COUNT(*) FROM violations").fetchone()[0]
+            return self._s.db.execute(sql, args).fetchone()[0]
 
     def total_bytes(self):
         """Ukuran klip unik (satu berkas bisa dipakai beberapa pelanggaran yang berdekatan)."""

@@ -15,4 +15,7 @@ ASSET_V = _version()
 
 
 def assets(request):
-    return {"ASSET_V": ASSET_V}
+    from apps.dashboard.services.verifier.access import is_verifier
+
+    user = getattr(request, "user", None)
+    return {"ASSET_V": ASSET_V, "is_verifier": bool(user and is_verifier(user))}

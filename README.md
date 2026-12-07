@@ -38,10 +38,28 @@ python manage.py runserver
 
 Coba cepat tanpa MySQL: `TRAFFICSENSE_DB=sqlite`. Bila `mysqlclient` gagal dipasang di Windows, PyMySQL dipakai otomatis (`pip install pymysql`).
 
+## Halaman verifikator (`/verifikasi/`)
+
+Antrean klip pelanggaran untuk diperiksa manual: tab status (belum diverifikasi / terverifikasi / salah deteksi / semua) dengan hitungan, filter kamera dan jenis, halaman 24 klip. Klik kartu untuk memutar klip; **B** = benar pelanggaran, **S** = salah deteksi, **R** = reset, panah kiri/kanan = pindah klip. Setelah menilai, klip berikutnya terbuka otomatis. Tiap keputusan mencatat nama pemeriksa dan waktu (juga terlihat di daftar pelanggaran admin).
+
+Folder khusus per peran (admin tetap di lokasi lamanya):
+
+```
+views/verifier/          access.py (verifier_only), queue.py (halaman, klip, gambar, putusan)
+services/verifier/       access.py (peran), queue.py (filter, halaman; murni), queue_view.py (data)
+services/roles.py        aturan peran (murni)
+templates/verifier/      queue.html, forbidden.html
+static/js/verifier/      verifier.js
+static/css/verifier/     verifier.css
+```
+
+Setelah memperbarui, jalankan `python manage.py migrate` (migrasi 0002 menambah kolom `verified_by`).
+
 ## Login dan akun
 
 - Semua halaman butuh login (`/masuk/`); sesi 8 jam. Pengguna biasa hanya melihat dashboard.
-- **Admin** (staf/superuser) juga membuka Pengaturan. Admin dibuat hanya lewat `python manage.py createsuperuser`.
+- **Verifikator** (grup `Verifikator`) membuka dashboard dan halaman `/verifikasi/`; setelah login langsung diarahkan ke sana. Peran diberikan admin di Pengaturan → Akun pengguna (saat menambah akun, atau tombol "Jadikan verifikator").
+- **Admin** (staf/superuser) membuka semuanya: Pengaturan, Verifikasi, dashboard. Admin dibuat hanya lewat `python manage.py createsuperuser`.
 - Akun pengguna biasa ditambah, diganti sandinya, dinonaktifkan, atau dihapus di Pengaturan → Akun pengguna. Sandi divalidasi (min. 8 karakter, bukan sandi umum); login salah berulang dibatasi sementara.
 - Di belakang HTTPS atur `DJANGO_SECURE_COOKIES=1`.
 - URL kamera (termasuk kredensialnya) tersimpan apa adanya di tabel `dashboard_camera`; batasi akses ke database.

@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Akses ditolak · Verifikasi{% endblock %}
+{% block content %}
+<main class="admin admin--narrow">
+  <section class="card">
+    <h1 class="card__title">Butuh akun verifikator</h1>
+    <p class="card__subtitle">Akun {{ user.username }} belum diberi peran Verifikator. Minta admin mengubahnya di Pengaturan → Akun pengguna.</p>
+    <div class="admin-actions">
+      <a class="btn btn--ghost" href="{% url 'dashboard:index' %}">Kembali ke dashboard</a>
+      <form method="post" action="{% url 'dashboard:logout' %}">{% csrf_token %}<button class="btn btn--ghost" type="submit">Ganti akun</button></form>
+    </div>
+  </section>
+</main>
+{% endblock %}
