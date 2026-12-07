@@ -228,3 +228,48 @@ class DashboardReadOnlyTests(CameraViewTests):
         html = self.client.get(reverse("dashboard:admin_panel")).content.decode()
         self.assertIn("open-add-camera", html)
         self.assertIn("calibration-dialog", html)
+
+
+class VerifierViewTests(CameraViewTests):
+    """Halaman /verifikasi/: hanya verifikator dan admin; keputusan mencatat siapa yang memverifikasi."""
+
+    def _login(self, username, group=False):
+        from django.contrib.auth.models import Group
+        user = get_user_model().objects.create_user(username, password="Sandi-Uji-123")
+        if group:
+            user.groups.add(Group.objects.get_or_create(name="Verifikator")[0])
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.force_login(user)
+        self.token = self._token()
+        return user
+
+    def test_pengguna_biasa_ditolak(self):
+        self._login("biasa")
+        self.assertEqual(self.client.get(reverse("dashboard:verifier")).status_code, 403)
+        self.assertEqual(self._post("dashboard:verifier_verify", {"decision": "confirmed"}, kwargs={"vid": 1}).status_code, 403)
+
+    def test_verifikator_boleh_halaman_tapi_bukan_pengaturan(self):
+        self._login("vera", group=True)
+        self.assertEqual(self.client.get(reverse("dashboard:verifier")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dashboard:admin_panel")).status_code, 403)
+
+    def test_admin_boleh_halaman_verifikasi(self):
+        self.assertEqual(self.client.get(reverse("dashboard:verifier")).status_code, 200)
+
+    def test_login_verifikator_diarahkan_ke_halaman_verifikasi(self):
+        self._login("vera", group=True)
+        c = Client()
+        r = c.post(reverse("dashboard:login"), {"username": "vera", "password": "Sandi-Uji-123"})
+        self.assertEqual(r["Location"], reverse("dashboard:verifier"))
+
+    def test_admin_memberi_dan_mencabut_peran_verifikator(self):
+        self._post("dashboard:admin_account_add", {"username": "petugas2", "password": "Rahasia-Kuat-77", "password2": "Rahasia-Kuat-77", "role": "verifier"})
+        user = get_user_model().objects.get(username="petugas2")
+        self.assertTrue(user.groups.filter(name="Verifikator").exists())
+        self._post("dashboard:admin_account_role", kwargs={"uid": user.pk})  # balik peran
+        self.assertFalse(user.groups.filter(name="Verifikator").exists())
+
+    def test_peran_admin_tidak_bisa_diberikan_dari_formulir(self):
+        self._post("dashboard:admin_account_add", {"username": "petugas3", "password": "Rahasia-Kuat-77", "password2": "Rahasia-Kuat-77", "role": "admin"})
+        user = get_user_model().objects.get(username="petugas3")
+        self.assertFalse(user.is_staff or user.is_superuser)

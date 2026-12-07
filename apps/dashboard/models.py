@@ -74,6 +74,7 @@ class Violation(models.Model):
     verification = models.CharField(max_length=16, default="unverified")
     verified_at = models.FloatField(null=True, blank=True)
     verified_note = models.CharField(max_length=300, blank=True, default="")
+    verified_by = models.CharField(max_length=150, blank=True, default="")
 
     class Meta:
         indexes = [

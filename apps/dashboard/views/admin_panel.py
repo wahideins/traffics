@@ -14,6 +14,7 @@ from ..detection.model_tools import ModelError
 from ..recording import get_recording_manager
 from ..services import accounts_view, admin_actions, app_settings, camera_admin, recordings_view
 from ..services.admin_access import is_admin
+from . import media
 
 
 def admin_only(view):
@@ -201,34 +202,7 @@ def recording_delete(request, rec_id):
     return JsonResponse({"ok": True})
 
 
-def _violation_file(request, vid, field, content_type, name_suffix):
-    vs = get_recording_manager().violations
-    row = vs.get(vid)
-    if row is None or not row.get(field):
-        raise Http404("Berkas tidak ditemukan")
-    store = get_recording_manager().store
-    try:
-        path = store.full_path(row[field])
-        size = path.stat().st_size
-    except (OSError, ValueError):
-        raise Http404("Berkas tidak ada") from None
-    try:
-        span = recordings_view.parse_range(request.META.get("HTTP_RANGE", ""), size)
-    except ValueError:
-        resp = HttpResponse(status=416)
-        resp["Content-Range"] = f"bytes */{size}"
-        return resp
-    start, end = span if span else (0, size - 1)
-    resp = StreamingHttpResponse(recordings_view.iter_file(path, start, end), status=206 if span else 200,
-                                 content_type=recordings_view.video_type(path) if content_type.startswith("video") else content_type)
-    resp["Accept-Ranges"] = "bytes"
-    resp["Content-Length"] = str(max(end - start + 1, 0))
-    if span:
-        resp["Content-Range"] = f"bytes {start}-{end}/{size}"
-    if request.GET.get("download"):
-        resp["Content-Disposition"] = f'attachment; filename="{path.name}"'
-    resp["Cache-Control"] = "private, no-store"
-    return resp
+_violation_file = media.serve_violation_file
 
 
 @require_GET
@@ -256,7 +230,7 @@ def violation_delete(request, vid):
 def violation_verify(request, vid):
     decision = request.POST.get("decision", "")
     try:
-        ok = get_recording_manager().violations.verify(vid, decision, request.POST.get("note", ""))
+        ok = get_recording_manager().violations.verify(vid, decision, request.POST.get("note", ""), by=request.user.get_username())
     except ValueError as exc:
         return _json_error(str(exc), status=400)
     if not ok:

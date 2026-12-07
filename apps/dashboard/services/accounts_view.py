@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from . import accounts
+from . import accounts, roles
 
 
 def _fmt(dt):
@@ -15,12 +15,14 @@ def _fmt(dt):
 def overview(current_user):
     User = get_user_model()
     rows = []
+    verifier_ids = set(User.objects.filter(groups__name=roles.VERIFIER_GROUP).values_list("pk", flat=True))
     for u in User.objects.order_by("-is_superuser", "-is_staff", "username"):
         admin = u.is_staff or u.is_superuser
+        role = roles.role_from(admin, u.pk in verifier_ids)
         can, _ = accounts.can_manage(u, current_user)
         rows.append({
             "id": u.pk, "username": u.username, "admin": admin, "active": u.is_active,
-            "role": "Admin" if admin else "Pengguna", "last_login": _fmt(u.last_login),
+            "role": roles.ROLE_LABEL[role], "role_key": role, "last_login": _fmt(u.last_login),
             "joined": _fmt(u.date_joined), "manageable": can, "self": u.pk == current_user.pk,
         })
     return {"rows": rows, "count": len(rows)}
@@ -48,7 +50,31 @@ def create_user(data):
         return None, errors
     with transaction.atomic():
         user = User.objects.create_user(username=username, password=data["password"], is_staff=False, is_superuser=False)
+        _apply_role(user, roles.clean_role(data.get("role")))
     return user, {}
+
+
+def _apply_role(user, role):
+    """Pengguna biasa <-> verifikator lewat grup. Admin tidak diatur di sini."""
+    from django.contrib.auth.models import Group
+
+    group, _ = Group.objects.get_or_create(name=roles.VERIFIER_GROUP)
+    if role == roles.ROLE_VERIFIER:
+        user.groups.add(group)
+    else:
+        user.groups.remove(group)
+
+
+def set_role(uid, data, actor):
+    user, error, status = _target(uid, actor)
+    if user is None:
+        return False, {"message": error}, status
+    given = data.get("role")
+    if not given:  # tanpa isian: balik peran sekarang
+        given = roles.ROLE_USER if user.groups.filter(name=roles.VERIFIER_GROUP).exists() else roles.ROLE_VERIFIER
+    role = roles.clean_role(given)
+    _apply_role(user, role)
+    return True, {"message": f"{user.username} sekarang {roles.ROLE_LABEL[role]}.", "role": role}, 200
 
 
 def _target(uid, actor):
