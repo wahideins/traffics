@@ -17,6 +17,8 @@ class Camera(models.Model):
     dir_b = models.CharField(max_length=100)
     created_at = models.CharField(max_length=40)
     calibration = models.JSONField(default=dict, blank=True)
+    lat = models.FloatField(null=True, blank=True)  # lokasi untuk peta landing
+    lng = models.FloatField(null=True, blank=True)
 
     class Meta:
         ordering = ["created_at", "code"]

@@ -82,6 +82,18 @@ def delete(request, code):
 
 @require_POST
 @admin_only
+def location(request, code):
+    """Atur lokasi kamera di peta (teks 'lat, lng', mis. hasil salin dari Google Maps; kosong = hapus)."""
+    ok, errors = camera_admin.set_location(code, request.POST.get("location", ""))
+    if ok is None:
+        raise Http404("Kamera RTSP tidak ditemukan")
+    if not ok:
+        return JsonResponse({"ok": False, "errors": errors, "message": errors["location"]}, status=400)
+    return JsonResponse({"ok": True, "message": "Lokasi disimpan."})
+
+
+@require_POST
+@admin_only
 def calibration(request, code):
     """Simpan kalibrasi (JSON): arah, garis hitung, median, skala."""
     try:

@@ -18,17 +18,20 @@ def _part(jpeg):
     return header + jpeg + b"\r\n"
 
 
-def mjpeg_stream(reader, *, wait=2.0):
+def mjpeg_stream(reader, *, wait=2.0, clean=False):
     """Hasilkan bagian multipart selama reader hidup dan klien masih terhubung.
 
     Saat belum ada frame, kirim gambar placeholder berkala. Ini juga yang
     membuat putusnya koneksi klien terdeteksi (penulisan gagal), sehingga
     thread server tidak tertahan selamanya.
+
+    `clean=True`: frame polos tanpa overlay deteksi (live view publik).
     """
+    next_frame = reader.wait_for_clean_frame if clean else reader.wait_for_frame
     last_id = 0
     with reader.viewer():
         while True:
-            item = reader.wait_for_frame(last_id, timeout=wait)
+            item = next_frame(last_id, timeout=wait)
             if item is not None:
                 last_id, jpeg = item
                 yield _part(jpeg)

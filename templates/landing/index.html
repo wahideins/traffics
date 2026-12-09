@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}TrafficSense · Pantauan CCTV lalu lintas{% endblock %}
+{% block extra_head %}
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="{% static 'css/landing/landing.css' %}?v={{ ASSET_V }}">
+{% endblock %}
+{% block content %}
+<div class="lp" data-landing data-cameras-url="{% url 'dashboard:landing_cameras' %}" data-tile-url="{{ tile_url }}" data-tile-attribution="{{ tile_attribution }}" data-stream-url="{% url 'dashboard:landing_stream' code='__code__' %}">
+  <header class="lp-head">
+    <a class="lp-brand" href="{% url 'dashboard:landing' %}">
+      <span class="brand__logo">{% include "includes/icon.html" with name="road" size=22 %}</span>
+      <span><strong>TrafficSense</strong><span class="lp-brand__sub">Pantauan CCTV lalu lintas</span></span>
+    </a>
+    <nav class="lp-nav">
+      {% if user.is_authenticated %}
+        <a class="btn btn--ghost" href="{% url 'dashboard:index' %}">Dashboard</a>
+      {% else %}
+        <a class="btn btn--primary" href="{% url 'dashboard:login' %}">Masuk</a>
+      {% endif %}
+    </nav>
+  </header>
+
+  <main class="lp-main">
+    <section class="lp-map-wrap" aria-label="Peta lokasi kamera">
+      <div id="lp-map" class="lp-map" role="application" aria-label="Peta lokasi kamera CCTV"></div>
+      <p class="lp-map-note" data-map-note hidden></p>
+    </section>
+
+    <aside class="lp-side">
+      <section class="card lp-viewer" aria-live="polite">
+        <div class="lp-frame" data-frame>
+          <img class="lp-img" data-img alt="" hidden>
+          <p class="lp-placeholder" data-placeholder>Pilih kamera di peta atau daftar untuk melihat gambar langsung.</p>
+        </div>
+        <div class="lp-viewer__meta">
+          <strong data-name>Belum ada kamera dipilih</strong>
+          <span class="admin-sub" data-status></span>
+        </div>
+      </section>
+
+      <section class="card lp-list-card">
+        <h2 class="card__title">Kamera</h2>
+        <ul class="lp-list" data-list></ul>
+        <p class="admin-sub" data-empty hidden>Belum ada kamera yang ditampilkan di peta.</p>
+      </section>
+    </aside>
+  </main>
+
+  <footer class="lp-foot">Video langsung tanpa analisis. Peta © kontributor <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</footer>
+  <noscript><p class="lp-foot">Halaman ini butuh JavaScript untuk menampilkan peta dan gambar.</p></noscript>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js" crossorigin="" defer></script>
+<script type="module" src="{% static 'js/landing/landing.js' %}?v={{ ASSET_V }}"></script>
+{% endblock %}

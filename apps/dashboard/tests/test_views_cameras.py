@@ -273,3 +273,64 @@ class VerifierViewTests(CameraViewTests):
         self._post("dashboard:admin_account_add", {"username": "petugas3", "password": "Rahasia-Kuat-77", "password2": "Rahasia-Kuat-77", "role": "admin"})
         user = get_user_model().objects.get(username="petugas3")
         self.assertFalse(user.is_staff or user.is_superuser)
+
+
+class LandingViewTests(CameraViewTests):
+    """Landing page publik: tanpa login, hanya data aman, hanya kamera yang diberi lokasi."""
+
+    def _camera(self, with_location=True):
+        from apps.dashboard.services import registry
+        store = registry.get_store()
+        cam = store.add(name="Simpang Uji", source_url="rtsp://rahasia:sandi@10.0.0.9/stream", dir_a="A", dir_b="B", speed_limit=50)
+        if with_location:
+            store.update_location(cam.id, -7.78, 110.36)
+        return cam
+
+    def test_landing_terbuka_tanpa_login(self):
+        self.client = Client()
+        self.assertEqual(self.client.get(reverse("dashboard:landing")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("dashboard:index")).status_code, 302)  # dashboard tetap butuh login
+
+    def test_data_publik_tidak_membocorkan_url_atau_kredensial(self):
+        self._camera()
+        self.client = Client()
+        body = self.client.get(reverse("dashboard:landing_cameras")).content.decode()
+        self.assertIn("Simpang Uji", body)
+        for secret in ("rahasia", "sandi", "10.0.0.9", "rtsp"):
+            self.assertNotIn(secret, body)
+
+    def test_kamera_tanpa_lokasi_tidak_tampil_dan_frame_404(self):
+        cam = self._camera(with_location=False)
+        self.client = Client()
+        self.assertEqual(self.client.get(reverse("dashboard:landing_cameras")).json()["cameras"], [])
+        self.assertEqual(self.client.get(reverse("dashboard:landing_frame", kwargs={"code": cam.id})).status_code, 404)
+
+    def test_landing_tertutup_bila_dimatikan(self):
+        from django.test import override_settings
+        self._camera()
+        self.client = Client()
+        with override_settings(LANDING_PUBLIC=False):
+            # middleware membaca pengaturan saat dibuat; buat klien baru lewat handler baru
+            from config.middleware import LoginRequiredMiddleware
+            mw = LoginRequiredMiddleware(lambda r: None)
+            self.assertFalse(mw.landing_public)
+
+    def test_admin_mengatur_lokasi(self):
+        cam = self._camera(with_location=False)
+        ok = self._post("dashboard:camera_location", {"location": "-7.78, 110.36"}, kwargs={"code": cam.id})
+        self.assertEqual(ok.status_code, 200)
+        bad = self._post("dashboard:camera_location", {"location": "ngawur"}, kwargs={"code": cam.id})
+        self.assertEqual(bad.status_code, 400)
+
+    def test_pengguna_biasa_tak_boleh_mengatur_lokasi(self):
+        cam = self._camera(with_location=False)
+        get_user_model().objects.create_user("biasa2", password="Sandi-Uji-123")
+        self.client = Client(enforce_csrf_checks=True)
+        self.client.login(username="biasa2", password="Sandi-Uji-123")
+        self.token = self._token()
+        self.assertEqual(self._post("dashboard:camera_location", {"location": "1,2"}, kwargs={"code": cam.id}).status_code, 403)
+
+    def test_stream_publik_hanya_untuk_kamera_berlokasi(self):
+        cam = self._camera(with_location=False)
+        self.client = Client()
+        self.assertEqual(self.client.get(reverse("dashboard:landing_stream", kwargs={"code": cam.id})).status_code, 404)

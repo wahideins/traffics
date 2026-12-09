@@ -123,6 +123,7 @@ def camera_overview():
             "calibrated": bool(cam.calibration),
             "calibration_json": json.dumps(cam.calibration, separators=(",", ":")) if cam.calibration else "",
             "dir_a": cam.dir_a, "dir_b": cam.dir_b,
+            "location": f"{cam.lat}, {cam.lng}" if cam.lat is not None and cam.lng is not None else "",
             "deletable": getattr(cam, "deletable", False),
         })
     return rows

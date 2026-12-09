@@ -39,6 +39,9 @@ class LiveCamera:
     created_at: str
     # Kalibrasi arah/garis hitung/skala (lihat detection/calibration.py); kosong = belum diatur.
     calibration: dict = field(default_factory=dict, compare=False, hash=False)
+    # Lokasi di peta untuk halaman landing (derajat desimal); None = belum diatur.
+    lat: float | None = None
+    lng: float | None = None
 
     source = "rtsp"
     has_analytics = False
@@ -96,6 +99,17 @@ class CameraStore:
                     return cameras[i]
             return None
 
+    def update_location(self, code, lat, lng):
+        """Simpan lokasi peta (atau None/None untuk menghapus). Kembalikan kamera baru, atau None bila tak ada."""
+        with self._lock:
+            cameras = list(self._load())
+            for i, camera in enumerate(cameras):
+                if camera.id == code:
+                    cameras[i] = replace(camera, lat=lat, lng=lng)
+                    self._write(cameras)
+                    return cameras[i]
+            return None
+
     def delete(self, code):
         with self._lock:
             cameras = list(self._load())
@@ -145,6 +159,8 @@ class CameraStore:
                     "dir_b": c.dir_b,
                     "created_at": c.created_at,
                     "calibration": c.calibration,
+                    "lat": c.lat,
+                    "lng": c.lng,
                 }
                 for c in cameras
             ],
