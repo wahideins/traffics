@@ -1,17 +1,24 @@
 """Pengaturan Django untuk TrafficSense (MySQL; akun lewat django.contrib.auth)."""
-import os
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+
+from .env import env_bool, env_int, env_list, env_str, load_env
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# Semua nilai penting (kunci rahasia, basis data, host, jalur data) dibaca dari berkas .env di folder proyek
+# (salin .env.example menjadi .env). Variabel lingkungan sistem tetap lebih diutamakan daripada .env.
+load_env(BASE_DIR / ".env")
+
 # --- Keamanan -------------------------------------------------------------
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-only-ganti-di-produksi")
-DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
-ALLOWED_HOSTS = [
-    host
-    for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
-    if host
-]
+_DEV_KEY = "dev-only-tidak-aman-isi-DJANGO_SECRET_KEY-di-.env"
+SECRET_KEY = env_str("DJANGO_SECRET_KEY", _DEV_KEY)
+DEBUG = env_bool("DJANGO_DEBUG", True)
+if not DEBUG and (SECRET_KEY == _DEV_KEY or len(SECRET_KEY) < 32):
+    raise ImproperlyConfigured("DJANGO_SECRET_KEY di .env wajib diisi (min. 32 karakter) bila DJANGO_DEBUG=0.")
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS")  # mis. https://cctv.contoh.id (di belakang proxy HTTPS)
 
 # --- Aplikasi -------------------------------------------------------------
 INSTALLED_APPS = [
@@ -67,17 +74,17 @@ except ImportError:
     except ImportError:
         pass
 
-if os.environ.get("TRAFFICSENSE_DB", "mysql").lower() == "sqlite":
+if env_str("TRAFFICSENSE_DB", "mysql").lower() == "sqlite":
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "data" / "db.sqlite3"}}
 else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.mysql",
-            "NAME": os.environ.get("TRAFFICSENSE_DB_NAME", "traffics"),
-            "USER": os.environ.get("TRAFFICSENSE_DB_USER", "wahideins"),
-            "PASSWORD": os.environ.get("TRAFFICSENSE_DB_PASSWORD", "177013"),
-            "HOST": os.environ.get("TRAFFICSENSE_DB_HOST", "10.10.10.221"),
-            "PORT": os.environ.get("TRAFFICSENSE_DB_PORT", "3306"),
+            "NAME": env_str("TRAFFICSENSE_DB_NAME"),
+            "USER": env_str("TRAFFICSENSE_DB_USER"),
+            "PASSWORD": env_str("TRAFFICSENSE_DB_PASSWORD"),
+            "HOST": env_str("TRAFFICSENSE_DB_HOST"),
+            "PORT": env_str("TRAFFICSENSE_DB_PORT"),
             "OPTIONS": {"charset": "utf8mb4"},
             "CONN_MAX_AGE": 60,
             "CONN_HEALTH_CHECKS": True,
@@ -86,10 +93,24 @@ else:
 
 # --- Akun dan sesi ------------------------------------------------------------
 LOGIN_URL = "/masuk/"
-LOGIN_REDIRECT_URL = "/"
-SESSION_COOKIE_AGE = 8 * 3600
+LOGIN_REDIRECT_URL = "/dashboard/"
+
+# Django memakai "same-origin" secara bawaan sehingga browser tidak mengirim Referer ke server peta,
+# dan OpenStreetMap menolak tile tanpa Referer (403 "Access blocked"). Kirim asal situs saja.
+SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
+
+# Sumber peta landing. Bawaan OpenStreetMap (hanya untuk pemakaian ringan, lihat operations.osmfoundation.org/policies/tiles).
+# Untuk lalu lintas besar pakai penyedia tile sendiri/berbayar, mis. TRAFFICSENSE_TILE_URL="https://.../{z}/{x}/{y}.png".
+LANDING_TILE_URL = env_str("TRAFFICSENSE_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+LANDING_TILE_ATTRIBUTION = env_str(
+    "TRAFFICSENSE_TILE_ATTRIBUTION", '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
+
+# Landing page (peta + CCTV tanpa deteksi) terbuka untuk umum. Set TRAFFICSENSE_LANDING_PUBLIC=0 agar butuh login.
+LANDING_MAX_STREAMS = env_int("TRAFFICSENSE_LANDING_MAX_STREAMS", 20)  # penonton live view bersamaan
+LANDING_PUBLIC = env_bool("TRAFFICSENSE_LANDING_PUBLIC", True)
+SESSION_COOKIE_AGE = env_int("TRAFFICSENSE_SESSION_HOURS", 8) * 3600
 SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = os.environ.get("DJANGO_SECURE_COOKIES", "0") == "1"
+SESSION_COOKIE_SECURE = env_bool("DJANGO_SECURE_COOKIES", False)
 CSRF_COOKIE_SECURE = SESSION_COOKIE_SECURE
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -99,8 +120,8 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # --- Lokalisasi -----------------------------------------------------------
-LANGUAGE_CODE = "id"
-TIME_ZONE = "Asia/Jakarta"
+LANGUAGE_CODE = env_str("DJANGO_LANGUAGE_CODE", "id")
+TIME_ZONE = env_str("DJANGO_TIME_ZONE", "Asia/Jakarta")
 USE_I18N = True
 USE_TZ = True
 
@@ -111,13 +132,13 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-CAMERA_STORE_PATH = Path(os.environ.get("TRAFFICSENSE_CAMERA_STORE", BASE_DIR / "data" / "cameras.json"))
-STATE_DIR = Path(os.environ.get("TRAFFICSENSE_STATE_DIR", BASE_DIR / "data" / "analytics"))
+CAMERA_STORE_PATH = Path(env_str("TRAFFICSENSE_CAMERA_STORE", str(BASE_DIR / "data" / "cameras.json")))
+STATE_DIR = Path(env_str("TRAFFICSENSE_STATE_DIR", str(BASE_DIR / "data" / "analytics")))
 
 # Lokasi berkas lama (hanya dibaca perintah `manage.py import_data_lama`) dan folder model.
-SETTINGS_PATH = Path(os.environ.get("TRAFFICSENSE_SETTINGS", BASE_DIR / "data" / "settings.json"))
-MODELS_DIR = Path(os.environ.get("TRAFFICSENSE_MODELS_DIR", BASE_DIR / "data" / "models"))
+SETTINGS_PATH = Path(env_str("TRAFFICSENSE_SETTINGS", str(BASE_DIR / "data" / "settings.json")))
+MODELS_DIR = Path(env_str("TRAFFICSENSE_MODELS_DIR", str(BASE_DIR / "data" / "models")))
 
 # Rekaman video dan klip: berkas di folder ini (indeksnya ada di basis data); RECORDINGS_DB hanya untuk impor data lama.
-RECORDINGS_DIR = Path(os.environ.get("TRAFFICSENSE_RECORDINGS_DIR", BASE_DIR / "data" / "recordings"))
-RECORDINGS_DB = Path(os.environ.get("TRAFFICSENSE_RECORDINGS_DB", BASE_DIR / "data" / "recordings.sqlite3"))
+RECORDINGS_DIR = Path(env_str("TRAFFICSENSE_RECORDINGS_DIR", str(BASE_DIR / "data" / "recordings")))
+RECORDINGS_DB = Path(env_str("TRAFFICSENSE_RECORDINGS_DB", str(BASE_DIR / "data" / "recordings.sqlite3")))

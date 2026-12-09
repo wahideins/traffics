@@ -1,5 +1,5 @@
 <table class="data-table admin-table">
-  <thead><tr><th>Kamera</th><th>Stream</th><th>Deteksi</th><th>Kinerja</th><th>Total</th><th>Aksi</th></tr></thead>
+  <thead><tr><th>Kamera</th><th>Stream</th><th>Deteksi</th><th>Kinerja</th><th>Total</th><th>Lokasi peta</th><th>Aksi</th></tr></thead>
   <tbody>
   {% for c in cameras %}
     <tr data-camera="{{ c.id }}">
@@ -9,7 +9,9 @@
         {% if not c.calibrated %}<div class="admin-sub">belum dikalibrasi</div>{% endif %}</td>
       <td>{% if c.fps %}{{ c.fps }} fps · {{ c.ms }} ms · {{ c.provider }}{% else %}–{% endif %}</td>
       <td>{% if c.total != None %}{{ c.total }}{% else %}–{% endif %}</td>
+      <td>{% if c.location %}{{ c.location }}{% else %}<span class="admin-sub">belum diatur</span>{% endif %}</td>
       <td class="admin-actions">
+        <button type="button" class="btn btn--ghost" data-location data-url="{% url 'dashboard:camera_location' code=c.id %}" data-name="{{ c.name }}" data-value="{{ c.location }}">Lokasi</button>
         <a class="btn btn--ghost" href="{% url 'dashboard:admin_calibration' code=c.id %}">Kalibrasi</a>
         <button type="button" class="btn btn--ghost" data-post="{% url 'dashboard:admin_camera_restart' code=c.id %}">Hubungkan ulang</button>
         <button type="button" class="btn btn--ghost" data-post="{% url 'dashboard:admin_camera_reset' code=c.id %}" data-confirm="Hapus semua hitungan kamera {{ c.name }}?">Reset hitungan</button>
@@ -17,7 +19,7 @@
       </td>
     </tr>
   {% empty %}
-    <tr><td colspan="6" class="admin-sub">Belum ada kamera. Tambahkan dengan tombol "Tambah kamera".</td></tr>
+    <tr><td colspan="7" class="admin-sub">Belum ada kamera. Tambahkan dengan tombol "Tambah kamera".</td></tr>
   {% endfor %}
   </tbody>
 </table>

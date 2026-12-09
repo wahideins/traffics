@@ -57,6 +57,40 @@ class ReaderTests(unittest.TestCase):
             reader.stop()
         self.assertEqual(reader.status().state, "stopped")
 
+    def test_clean_frame_tanpa_overlay(self):
+        def annotate(frame):
+            frame[:] = 255  # overlay: putihkan seluruh frame
+
+        reader = RtspReader("CAM-X", "rtsp://h/x", CFG, capture_factory=lambda u, c: FakeCapture(frames=10**6), annotate=annotate)
+        reader.start()
+        try:
+            self.assertTrue(reader.wait_for_first_frame(3.0))
+            item = None
+            for _ in range(20):  # permintaan clean menyalakan encode polos; frame pertama bisa lewat
+                item = reader.wait_for_clean_frame(0, timeout=0.5)
+                if item:
+                    break
+            self.assertIsNotNone(item)
+            import cv2
+            clean = cv2.imdecode(np.frombuffer(item[1], np.uint8), cv2.IMREAD_COLOR)
+            annotated = cv2.imdecode(np.frombuffer(reader.latest_jpeg(), np.uint8), cv2.IMREAD_COLOR)
+            self.assertLess(clean.mean(), 30)       # polos: hitam (frame asli nol)
+            self.assertGreater(annotated.mean(), 200)  # beroverlay: putih
+            nxt = reader.wait_for_clean_frame(item[0], timeout=2.0)  # frame berikutnya terus datang
+            self.assertIsNotNone(nxt)
+            self.assertNotEqual(nxt[0], item[0])
+        finally:
+            reader.stop()
+
+    def test_clean_tanpa_annotate_memakai_frame_biasa(self):
+        reader = RtspReader("CAM-X", "rtsp://h/x", CFG, capture_factory=lambda u, c: FakeCapture(frames=10**6))
+        reader.start()
+        try:
+            self.assertTrue(reader.wait_for_first_frame(3.0))
+            self.assertIsNotNone(reader.wait_for_clean_frame(0, timeout=2.0))
+        finally:
+            reader.stop()
+
     def test_gagal_buka_menjadi_error_tanpa_membocorkan_url(self):
         reader = RtspReader("CAM-X", "rtsp://secret:pw@h/x", CFG, capture_factory=lambda u, c: FakeCapture(opened=False))
         reader.start()

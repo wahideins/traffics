@@ -18,6 +18,7 @@ def _to_live(row):
         id=row.code, name=row.name, short=row.short, source_url=row.source_url,
         speed_limit=row.speed_limit, dir_a=row.dir_a, dir_b=row.dir_b,
         created_at=row.created_at, calibration=dict(row.calibration or {}),
+        lat=row.lat, lng=row.lng,
     )
 
 
@@ -72,6 +73,17 @@ class DbCameraStore:
 
         with self._lock:
             updated = Camera.objects.filter(code=code).update(calibration=dict(calibration))
+            self._invalidate()
+            if not updated:
+                return None
+            return _to_live(Camera.objects.get(code=code))
+
+    @db_op
+    def update_location(self, code, lat, lng):
+        from ..models import Camera
+
+        with self._lock:
+            updated = Camera.objects.filter(code=code).update(lat=lat, lng=lng)
             self._invalidate()
             if not updated:
                 return None

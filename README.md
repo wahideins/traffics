@@ -20,23 +20,40 @@ CREATE USER 'trafficsense'@'localhost' IDENTIFIED BY 'ganti-sandi';
 GRANT ALL ON trafficsense.* TO 'trafficsense'@'localhost';
 ```
 
-2. Pasang dan jalankan (PowerShell: `$env:NAMA = "nilai"`):
+2. Siapkan konfigurasi. Semua nilai penting (kunci rahasia, basis data, host, lokasi data) dibaca dari berkas **`.env`**:
+
+```bash
+copy .env.example .env       # PowerShell/CMD; di Linux/macOS: cp .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(50))"   # tempel hasilnya ke DJANGO_SECRET_KEY
+```
+
+Isi `DJANGO_SECRET_KEY` dan `TRAFFICSENSE_DB_PASSWORD` di `.env`; daftar lengkap variabel ada di `.env.example`. `.env` masuk `.gitignore` (jangan di-commit). Variabel lingkungan sistem tetap mengalahkan `.env`. Bila `DJANGO_DEBUG=0`, kunci rahasia wajib diisi (min. 32 karakter) atau server menolak mulai.
+
+3. Pasang dan jalankan:
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+.venv\Scripts\activate          # Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-export TRAFFICSENSE_DB_NAME=trafficsense TRAFFICSENSE_DB_USER=trafficsense TRAFFICSENSE_DB_PASSWORD=ganti-sandi
-# opsional: TRAFFICSENSE_DB_HOST (127.0.0.1), TRAFFICSENSE_DB_PORT (3306)
 python manage.py migrate
 python manage.py createsuperuser     # akun admin
 python manage.py import_data_lama    # hanya bila punya data/ versi lama (cameras.json, settings.json, rekaman); aman diulang, --dry-run untuk simulasi
 python manage.py runserver
 ```
 
-**Versi database:** Django 5.0 (yang dipasang `requirements.txt`) mendukung MariaDB 10.4+ (XAMPP) dan MySQL 8.0+. Django 5.1 ke atas butuh MariaDB 10.5+. Django 5.0 sudah tidak menerima patch keamanan, jadi untuk produksi sebaiknya perbarui MariaDB ke 10.6+ lalu pakai `Django>=5.2,<6.0`.
+Coba cepat tanpa MySQL: `TRAFFICSENSE_DB=sqlite` di `.env`. Bila `mysqlclient` gagal dipasang di Windows, PyMySQL dipakai otomatis (`pip install pymysql`).
 
-Coba cepat tanpa MySQL: `TRAFFICSENSE_DB=sqlite`. Bila `mysqlclient` gagal dipasang di Windows, PyMySQL dipakai otomatis (`pip install pymysql`).
+## Landing page publik (`/`)
+
+Halaman depan tanpa login: peta (Leaflet + OpenStreetMap, dimuat dari CDN sehingga butuh internet) dengan penanda tiap kamera, dan gambar langsung **tanpa deteksi** (tanpa kotak, zona, atau label) di sampingnya. Dashboard analitik pindah ke `/dashboard/` (tetap butuh login).
+
+- Kamera baru muncul di peta setelah diberi lokasi: Pengaturan → Kamera → **Lokasi**, tempel `lintang, bujur` (klik kanan titik di Google Maps untuk menyalin, mis. `-7.7828, 110.3671`). Kosongkan untuk menyembunyikan kamera dari landing.
+- Video tampil sebagai live view MJPEG tanpa deteksi, di balon pinpoint (dan panel samping). Berhenti saat tab tidak terlihat; maksimal 20 penonton bersamaan (`TRAFFICSENSE_LANDING_MAX_STREAMS`). Tiap penonton menyalakan pembaca kamera bila belum jalan.
+- Yang keluar ke publik hanya kode, nama, dan koordinat kamera; URL stream dan kredensial tidak pernah dikirim.
+- **Pertimbangkan privasi** sebelum membuka ke internet: siapa pun bisa melihat gambar kamera yang diberi lokasi. Untuk menutup landing (wajib login), jalankan dengan `TRAFFICSENSE_LANDING_PUBLIC=0`.
+- Setelah memperbarui, jalankan `python manage.py migrate` (migrasi 0003 menambah kolom lokasi).
+
+Folder khusus: `views/landing/`, `services/landing/`, `templates/landing/`, `static/js/landing/`, `static/css/landing/`.
 
 ## Halaman verifikator (`/verifikasi/`)
 
@@ -61,7 +78,7 @@ Setelah memperbarui, jalankan `python manage.py migrate` (migrasi 0002 menambah 
 - **Verifikator** (grup `Verifikator`) membuka dashboard dan halaman `/verifikasi/`; setelah login langsung diarahkan ke sana. Peran diberikan admin di Pengaturan → Akun pengguna (saat menambah akun, atau tombol "Jadikan verifikator").
 - **Admin** (staf/superuser) membuka semuanya: Pengaturan, Verifikasi, dashboard. Admin dibuat hanya lewat `python manage.py createsuperuser`.
 - Akun pengguna biasa ditambah, diganti sandinya, dinonaktifkan, atau dihapus di Pengaturan → Akun pengguna. Sandi divalidasi (min. 8 karakter, bukan sandi umum); login salah berulang dibatasi sementara.
-- Di belakang HTTPS atur `DJANGO_SECURE_COOKIES=1`.
+- Di belakang HTTPS atur `DJANGO_SECURE_COOKIES=1` (dan `DJANGO_CSRF_TRUSTED_ORIGINS` bila lewat proxy) di `.env`.
 - URL kamera (termasuk kredensialnya) tersimpan apa adanya di tabel `dashboard_camera`; batasi akses ke database.
 
 Buka http://127.0.0.1:8000/ . Pilihan kamera, rentang waktu, dan filter kejadian

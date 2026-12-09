@@ -1,6 +1,7 @@
 from django.urls import path
 
 from .views import accounts, admin_panel, cameras, pages, panels
+from .views.landing import pages as landing
 from .views.verifier import queue as verifier
 
 app_name = "dashboard"
@@ -14,8 +15,13 @@ urlpatterns = [
     path("verifikasi/<int:vid>/klip/", verifier.clip, name="verifier_clip"),
     path("verifikasi/<int:vid>/gambar/", verifier.thumb, name="verifier_thumb"),
     path("verifikasi/<int:vid>/putusan/", verifier.verify, name="verifier_verify"),
-    # Halaman penuh
-    path("", pages.index, name="index"),
+    # Landing page publik (folder terpisah: views/landing, templates/landing, static/*/landing)
+    path("", landing.index, name="landing"),
+    path("publik/kamera/", landing.camera_list, name="landing_cameras"),
+    path("publik/kamera/<slug:code>/live.mjpg", landing.stream, name="landing_stream"),
+    path("publik/kamera/<slug:code>/frame.jpg", landing.frame, name="landing_frame"),
+    # Dashboard (butuh login)
+    path("dashboard/", pages.index, name="index"),
     # Potongan HTML per panel (dipakai JS untuk pembaruan berkala)
     path("panels/<slug:name>/", panels.panel, name="panel"),
     # Kelola kamera
@@ -24,6 +30,7 @@ urlpatterns = [
     path("cameras/<slug:code>/stream.mjpg", cameras.stream, name="camera_stream"),
     path("cameras/<slug:code>/snapshot.jpg", cameras.snapshot, name="camera_snapshot"),
     path("cameras/<slug:code>/reconnect/", cameras.reconnect, name="camera_reconnect"),
+    path("cameras/<slug:code>/location/", cameras.location, name="camera_location"),
     path("cameras/<slug:code>/calibration/", cameras.calibration, name="camera_calibration"),
     path("cameras/<slug:code>/delete/", cameras.delete, name="camera_delete"),
     # Panel admin (pengaturan model, deteksi, stream, kamera)

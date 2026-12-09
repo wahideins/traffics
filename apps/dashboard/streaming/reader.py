@@ -62,6 +62,7 @@ class RtspReader:
         self._clean_jpeg = None  # frame tanpa overlay, hanya di-encode bila diminta (kalibrasi)
         self._clean_until = 0.0
         self._clean_at = 0.0
+        self._clean_id = 0
 
         self._viewers = 0
         self._idle_since = time.monotonic()
@@ -118,6 +119,22 @@ class RtspReader:
                 lambda: self._clean_jpeg is not None and time.monotonic() - self._clean_at < 3.0, timeout
             )
             return self._clean_jpeg if self._clean_jpeg is not None else self._jpeg
+
+    def wait_for_clean_frame(self, last_id, timeout):
+        """Seperti wait_for_frame tetapi tanpa overlay deteksi (live view publik).
+
+        Tiap panggilan memperpanjang permintaan encode frame polos; tanpa pemanggil, reader tidak membuang CPU untuk itu."""
+        with self._cond:
+            if self._annotate is None:  # tanpa overlay: frame biasa sudah polos
+                self._cond.wait_for(lambda: self._frame_id != last_id or self._stopping, timeout)
+                if self._frame_id != last_id and self._jpeg is not None:
+                    return self._frame_id, self._jpeg
+                return None
+            self._clean_until = time.monotonic() + 5.0
+            self._cond.wait_for(lambda: self._clean_id != last_id or self._stopping, timeout)
+            if self._clean_id != last_id and self._clean_jpeg is not None:
+                return self._clean_id, self._clean_jpeg
+            return None
 
     def wait_for_frame(self, last_id, timeout):
         """Tunggu frame yang lebih baru dari last_id. Kembalikan (id, jpeg) atau None."""
@@ -289,6 +306,7 @@ class RtspReader:
                     self._jpeg = jpeg
                     if clean is not None:
                         self._clean_jpeg, self._clean_at = clean, time.monotonic()
+                        self._clean_id += 1
                     self._status = replace(self._status, fps=round(fps, 1), frames=frames)
                     self._cond.notify_all()
         return got_frame

@@ -8,6 +8,7 @@ from ..detection.manager import get_detection_manager
 from ..streaming import get_manager
 from ..streaming.probe import probe_stream
 from .camera_form import validate_camera_input
+from .geo import parse_coordinates
 from .registry import demo_codes, get_live_camera, get_store
 
 
@@ -58,6 +59,19 @@ def reconnect_camera(code):
     if not manager.reconnect(code):
         runtime.ensure_camera(camera)
     return True
+
+
+def set_location(code, text):
+    """Simpan lokasi peta dari teks 'lat, lng' (kosong = hapus). (True, {}), (False, errors), atau (None, {}) bila kamera tak ada."""
+    if get_live_camera(code) is None:
+        return None, {}
+    point, error = parse_coordinates(text)
+    if error:
+        return False, {"location": error}
+    lat, lng = point if point else (None, None)
+    if get_store().update_location(code, lat, lng) is None:
+        return None, {}
+    return True, {}
 
 
 def save_calibration(code, data):
