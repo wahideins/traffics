@@ -45,10 +45,10 @@ Coba cepat tanpa MySQL: `TRAFFICSENSE_DB=sqlite` di `.env`. Bila `mysqlclient` g
 
 ## Landing page publik (`/`)
 
-Halaman depan tanpa login: peta (Leaflet + OpenStreetMap, dimuat dari CDN sehingga butuh internet) dengan penanda tiap kamera, dan gambar langsung **tanpa deteksi** (tanpa kotak, zona, atau label) di sampingnya. Dashboard analitik pindah ke `/dashboard/` (tetap butuh login).
+Halaman depan tanpa login: peta (Leaflet + OpenStreetMap, dimuat dari CDN sehingga butuh internet) dengan penanda tiap kamera, dan daftar kamera di sampingnya. Tidak ada video yang diputar saat halaman dibuka: video langsung **tanpa deteksi** baru tersambung setelah pengunjung mengklik penanda di peta atau item daftar (balon muncul di atas pinpoint) dan diputus lagi saat balon ditutup. Satu-satunya kontrol video adalah tombol layar penuh. Dashboard analitik pindah ke `/dashboard/` (tetap butuh login).
 
 - Kamera baru muncul di peta setelah diberi lokasi: Pengaturan → Kamera → **Lokasi**, tempel `lintang, bujur` (klik kanan titik di Google Maps untuk menyalin, mis. `-7.7828, 110.3671`). Kosongkan untuk menyembunyikan kamera dari landing.
-- Video tampil sebagai live view MJPEG tanpa deteksi, di balon pinpoint (dan panel samping). Berhenti saat tab tidak terlihat; maksimal 20 penonton bersamaan (`TRAFFICSENSE_LANDING_MAX_STREAMS`). Tiap penonton menyalakan pembaca kamera bila belum jalan.
+- Video berupa live view MJPEG tanpa deteksi di balon pinpoint. Berhenti saat tab tidak terlihat; maksimal 20 penonton bersamaan (`TRAFFICSENSE_LANDING_MAX_STREAMS`). Tiap penonton menyalakan pembaca kamera bila belum jalan.
 - Yang keluar ke publik hanya kode, nama, dan koordinat kamera; URL stream dan kredensial tidak pernah dikirim.
 - **Pertimbangkan privasi** sebelum membuka ke internet: siapa pun bisa melihat gambar kamera yang diberi lokasi. Untuk menutup landing (wajib login), jalankan dengan `TRAFFICSENSE_LANDING_PUBLIC=0`.
 - Setelah memperbarui, jalankan `python manage.py migrate` (migrasi 0003 menambah kolom lokasi).

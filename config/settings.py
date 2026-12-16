@@ -12,8 +12,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_env(BASE_DIR / ".env")
 
 # --- Keamanan -------------------------------------------------------------
-_DEV_KEY = "dev-only-tidak-aman-isi-DJANGO_SECRET_KEY-di-.env"
-SECRET_KEY = env_str("DJANGO_SECRET_KEY", _DEV_KEY)
+SECRET_KEY = env_str("DJANGO_SECRET_KEY")
 DEBUG = env_bool("DJANGO_DEBUG", True)
 if not DEBUG and (SECRET_KEY == _DEV_KEY or len(SECRET_KEY) < 32):
     raise ImproperlyConfigured("DJANGO_SECRET_KEY di .env wajib diisi (min. 32 karakter) bila DJANGO_DEBUG=0.")
