@@ -1,5 +1,6 @@
-// Landing page: peta kamera (Leaflet + OpenStreetMap) dan gambar langsung tanpa deteksi.
-// Gambar diambil lewat frame JPEG polos yang diperbarui berkala (ringan, tanpa overlay deteksi).
+// Landing page: peta kamera (Leaflet + OpenStreetMap) dan daftar kamera.
+// Video MJPEG tanpa deteksi baru disambungkan setelah pengguna membuka balon pinpoint
+// (klik penanda atau item daftar) dan diputus lagi saat balon ditutup.
 const root = document.querySelector("[data-landing]");
 if (root) init(root);
 
@@ -8,11 +9,6 @@ const DEFAULT_VIEW = { center: [-2.5, 118], zoom: 5 }; // Indonesia
 
 function init(root) {
   const $ = (sel) => root.querySelector(sel);
-  const frame = $("[data-frame]");
-  const img = $("[data-img]");
-  const placeholder = $("[data-placeholder]");
-  const nameEl = $("[data-name]");
-  const statusEl = $("[data-status]");
   const listEl = $("[data-list]");
   const emptyEl = $("[data-empty]");
   const noteEl = $("[data-map-note]");
@@ -21,82 +17,175 @@ function init(root) {
   let cameras = [];
   let map = null;
   const markers = new Map();
-  const slots = new Map(); // code -> wadah video di dalam balon pinpoint
+  const popups = new Map(); // code -> { box, slot, msg, fsBtn }
+  let dialog = null; // cadangan bila Leaflet tidak termuat
+
+  // Satu <img> MJPEG dipakai bergantian; tidak ada sambungan video selama tidak ada balon terbuka.
+  const img = new Image();
+  img.className = "lp-img";
+  img.hidden = true;
   let activeCode = null;
   let retryTimer = null;
-  let mountedInPopup = null; // kode kamera yang balonnya sedang memegang video
 
   const note = (text) => { noteEl.textContent = text; noteEl.hidden = !text; };
+  const mark = (code) => listEl.querySelectorAll(".lp-item").forEach((b) => b.setAttribute("aria-current", String(b.dataset.code === code)));
+  const message = (code, text) => {
+    const p = popups.get(code);
+    if (!p) return;
+    p.msg.textContent = text;
+    p.msg.hidden = !text;
+  };
 
-  /* ---- live view: satu <img> MJPEG, dipindah antara panel samping dan balon pinpoint ---- */
-  function mount(slot) {
-    slot.append(img);
-    img.hidden = !img.dataset.live;
-    placeholder.hidden = !!img.dataset.live || slot !== frame;
-  }
-
+  /* ---- video ---- */
   function stopFeed() {
     clearTimeout(retryTimer);
     retryTimer = null;
-    img.removeAttribute("src"); // menutup koneksi MJPEG
-    delete img.dataset.live;
+    img.removeAttribute("src"); // menutup sambungan MJPEG
+    img.hidden = true;
   }
 
-  function startFeed(code) {
-    if (code !== activeCode || document.hidden) return;
+  function startFeed() {
+    if (!activeCode || document.hidden) return;
     clearTimeout(retryTimer);
-    delete img.dataset.live;
-    statusEl.textContent = "Menghubungkan…";
-    img.src = `${streamUrl(code)}?t=${Date.now()}`; // cache-buster: tiap sambungan baru
+    img.hidden = true;
+    message(activeCode, "Menghubungkan ke kamera…");
+    img.src = `${streamUrl(activeCode)}?t=${Date.now()}`; // cache-buster: tiap sambungan baru
   }
 
   img.addEventListener("load", () => {
     if (!activeCode) return;
-    img.dataset.live = "1";
     img.hidden = false;
-    placeholder.hidden = true;
-    statusEl.textContent = "Langsung";
-    slots.forEach((s) => (s.msg.hidden = true));
+    message(activeCode, "");
   });
   img.addEventListener("error", () => {
     if (!activeCode || !img.getAttribute("src")) return;
-    delete img.dataset.live;
     img.hidden = true;
-    const text = "Belum ada gambar. Mencoba lagi…";
-    statusEl.textContent = text;
-    placeholder.textContent = text;
-    placeholder.hidden = mountedInPopup !== null;
-    slots.forEach((s) => { s.msg.hidden = false; s.msg.textContent = text; });
-    const code = activeCode;
-    retryTimer = setTimeout(() => startFeed(code), RETRY_MS);
+    message(activeCode, "Belum ada gambar. Mencoba lagi…");
+    retryTimer = setTimeout(startFeed, RETRY_MS);
   });
 
-  function select(code, { pan = true } = {}) {
-    const cam = cameras.find((c) => c.code === code);
-    if (!cam) return;
+  function openFeed(code) {
+    const p = popups.get(code);
+    if (!p) return;
     stopFeed();
     activeCode = code;
-    nameEl.textContent = cam.name;
-    img.alt = `Video langsung kamera ${cam.name}`;
-    placeholder.textContent = "Menghubungkan ke kamera…";
-    slots.forEach((s) => { s.msg.hidden = false; s.msg.textContent = "Menghubungkan ke kamera…"; });
-    if (mountedInPopup !== code) { mountedInPopup = null; mount(frame); }
-    listEl.querySelectorAll(".lp-item").forEach((b) => b.setAttribute("aria-current", String(b.dataset.code === code)));
-    markers.forEach((m, c) => m.getElement()?.querySelector(".lp-pin")?.classList.toggle("is-active", c === code));
-    if (map && pan) map.setView([cam.lat, cam.lng], Math.max(map.getZoom(), 15), { animate: true });
-    if (map) markers.get(code)?.openPopup();
-    try { history.replaceState(null, "", `#${encodeURIComponent(code)}`); } catch { /* abaikan */ }
-    startFeed(code);
+    img.alt = `Video langsung kamera ${cameras.find((c) => c.code === code)?.name || ""}`;
+    p.slot.prepend(img);
+    mark(code);
+    startFeed();
   }
 
-  // Hemat bandwidth: hentikan video saat tab tidak terlihat.
+  function closeFeed(code) {
+    if (activeCode !== code) return;
+    leaveFullscreen(popups.get(code));
+    stopFeed();
+    activeCode = null;
+    img.remove();
+    mark(null);
+  }
+
+  // Hemat bandwidth: hentikan video saat tab tidak terlihat, sambung lagi saat kembali.
   document.addEventListener("visibilitychange", () => {
     if (!activeCode) return;
     if (document.hidden) stopFeed();
-    else startFeed(activeCode);
+    else startFeed();
   });
 
-  /* ---- peta ---- */
+  /* ---- layar penuh (satu-satunya kontrol video) ---- */
+  const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement || null;
+
+  function isFullscreen(p) {
+    return fsElement() === p.slot || p.slot.classList.contains("is-pseudo-fs");
+  }
+
+  function setFsLabel(p) {
+    const on = isFullscreen(p);
+    p.fsBtn.setAttribute("aria-label", on ? "Keluar layar penuh" : "Layar penuh");
+    p.fsBtn.title = on ? "Keluar layar penuh (Esc)" : "Layar penuh";
+    p.fsBtn.dataset.on = on ? "1" : "";
+  }
+
+  function toggleFullscreen(p) {
+    if (isFullscreen(p)) return leaveFullscreen(p);
+    const request = p.slot.requestFullscreen || p.slot.webkitRequestFullscreen;
+    if (request) {
+      Promise.resolve(request.call(p.slot)).catch(() => pseudoFs(p, true));
+    } else {
+      pseudoFs(p, true); // mis. iPhone: tanpa API layar penuh untuk elemen
+    }
+  }
+
+  function pseudoFs(p, on) {
+    p.slot.classList.toggle("is-pseudo-fs", on);
+    setFsLabel(p);
+  }
+
+  function leaveFullscreen(p) {
+    if (!p) return;
+    if (fsElement() === p.slot) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    pseudoFs(p, false);
+  }
+
+  const onFsChange = () => popups.forEach(setFsLabel);
+  document.addEventListener("fullscreenchange", onFsChange);
+  document.addEventListener("webkitfullscreenchange", onFsChange);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") popups.forEach((p) => p.slot.classList.contains("is-pseudo-fs") && pseudoFs(p, false));
+  });
+
+  /* ---- balon pinpoint ---- */
+  function buildPopup(cam) {
+    const box = document.createElement("div");
+    box.className = "lp-popup";
+    const title = document.createElement("strong");
+    title.textContent = cam.name;
+    const slot = document.createElement("div");
+    slot.className = "lp-popup__slot";
+    const msg = document.createElement("p");
+    msg.className = "lp-popup__msg";
+    msg.textContent = "Menghubungkan ke kamera…";
+    const fsBtn = document.createElement("button");
+    fsBtn.type = "button";
+    fsBtn.className = "lp-fs";
+    fsBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+    const entry = { box, slot, msg, fsBtn };
+    fsBtn.addEventListener("click", () => toggleFullscreen(entry));
+    setFsLabel(entry);
+    slot.append(msg, fsBtn);
+    box.append(title, slot);
+    popups.set(cam.code, entry);
+    return box;
+  }
+
+  // Buka balon kamera: di peta (Leaflet) atau, bila peta tidak termuat, di dialog.
+  function showCamera(code) {
+    const cam = cameras.find((c) => c.code === code);
+    if (!cam) return;
+    if (map && markers.has(code)) {
+      map.setView([cam.lat, cam.lng], Math.max(map.getZoom(), 15), { animate: true });
+      markers.get(code).openPopup(); // memicu "popupopen" -> openFeed
+      return;
+    }
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.className = "dialog lp-dialog";
+      dialog.addEventListener("close", () => closeFeed(dialog.dataset.code));
+      dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+      document.body.append(dialog);
+    }
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "dialog__close";
+    close.setAttribute("aria-label", "Tutup");
+    close.textContent = "×";
+    close.addEventListener("click", () => dialog.close());
+    dialog.dataset.code = code;
+    dialog.replaceChildren(close, popups.get(code).box);
+    dialog.showModal();
+    openFeed(code);
+  }
+
+  /* ---- peta dan daftar ---- */
   function buildMap() {
     if (!window.L) {
       note("Peta tidak bisa dimuat (periksa koneksi internet). Pilih kamera dari daftar.");
@@ -111,37 +200,19 @@ function init(root) {
     const icon = L.divIcon({ className: "", html: '<div class="lp-pin"></div>', iconSize: [28, 28], iconAnchor: [14, 28] });
     cameras.forEach((cam) => {
       const marker = L.marker([cam.lat, cam.lng], { icon, title: cam.name, alt: cam.name, keyboard: true }).addTo(map);
-      marker.bindPopup(buildPopup(cam), { minWidth: 300, maxWidth: 360, autoPanPadding: [20, 20] });
-      marker.on("click", () => select(cam.code, { pan: false }));
-      marker.on("popupopen", () => {  // video pindah ke balon di atas pinpoint
-        mountedInPopup = cam.code;
-        if (activeCode !== cam.code) select(cam.code, { pan: false });
-        mount(slots.get(cam.code).slot);
+      marker.bindPopup(popups.get(cam.code).box, { minWidth: 300, maxWidth: 360, autoPanPadding: [20, 20] });
+      marker.on("popupopen", () => {
+        markers.forEach((m, c) => m.getElement()?.querySelector(".lp-pin")?.classList.toggle("is-active", c === cam.code));
+        openFeed(cam.code);
       });
-      marker.on("popupclose", () => {  // balon ditutup: video kembali ke panel samping
-        if (mountedInPopup === cam.code) { mountedInPopup = null; mount(frame); }
+      marker.on("popupclose", () => {
+        marker.getElement()?.querySelector(".lp-pin")?.classList.remove("is-active");
+        closeFeed(cam.code);
       });
       markers.set(cam.code, marker);
     });
     if (cameras.length === 1) map.setView([cameras[0].lat, cameras[0].lng], 15);
     else if (cameras.length > 1) map.fitBounds(L.latLngBounds(cameras.map((c) => [c.lat, c.lng])), { padding: [40, 40], maxZoom: 16 });
-  }
-
-  // Balon di atas pinpoint: nama kamera + wadah video langsung.
-  function buildPopup(cam) {
-    const box = document.createElement("div");
-    box.className = "lp-popup";
-    const title = document.createElement("strong");
-    title.textContent = cam.name;
-    const slot = document.createElement("div");
-    slot.className = "lp-popup__slot";
-    const msg = document.createElement("p");
-    msg.className = "lp-popup__msg";
-    msg.textContent = "Menghubungkan ke kamera…";
-    slot.append(msg);
-    box.append(title, slot);
-    slots.set(cam.code, { slot, msg });
-    return box;
   }
 
   function renderList() {
@@ -151,9 +222,14 @@ function init(root) {
       b.type = "button";
       b.className = "lp-item";
       b.dataset.code = cam.code;
-      b.textContent = cam.name;
       b.setAttribute("aria-current", "false");
-      b.addEventListener("click", () => select(cam.code));
+      const name = document.createElement("span");
+      name.textContent = cam.name;
+      const hint = document.createElement("span");
+      hint.className = "lp-item__hint";
+      hint.textContent = "Lihat video";
+      b.append(name, hint);
+      b.addEventListener("click", () => showCamera(cam.code));
       li.append(b);
       return li;
     }));
@@ -171,13 +247,11 @@ function init(root) {
       emptyEl.hidden = false;
       return;
     }
+    cameras.forEach(buildPopup);
     renderList();
     const ready = () => {
       buildMap();
-      const wanted = decodeURIComponent(location.hash.slice(1));
-      if (cameras.some((c) => c.code === wanted)) select(wanted);
-      else if (cameras.length === 1) select(cameras[0].code);
-      else if (!cameras.length) note("Belum ada kamera yang diberi lokasi.");
+      if (!cameras.length) note("Belum ada kamera yang diberi lokasi.");
     };
     // Leaflet dimuat defer; tunggu bila belum siap.
     if (window.L || document.readyState === "complete") ready();
