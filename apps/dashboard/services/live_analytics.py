@@ -77,6 +77,7 @@ def build_speed(snapshot):
 def build_events(snapshot, event_type):
     return [
         {
+            "t": e["t"],
             "time": _fmt_time(e["t"]),
             "type": e["type"],
             "type_label": EVENT_TYPES[e["type"]],

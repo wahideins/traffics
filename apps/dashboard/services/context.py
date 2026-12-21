@@ -1,36 +1,21 @@
 """Perakit konteks template: satu fungsi yang dipakai halaman penuh dan semua panel.
 
-Kamera demo memakai data simulasi. Kamera RTSP tambahan memakai analitik nyata
-dari modul deteksi; sebelum ada data (model belum diatur/belum ada frame)
-analitiknya kosong ("—"), bukan angka palsu.
+Semua kamera memakai analitik nyata dari modul deteksi; sebelum ada data
+(model belum diatur/belum ada frame) analitiknya kosong ("—"), bukan angka palsu.
+Tanpa satu pun kamera, konteks hanya memuat `camera=None` untuk tampilan kosong.
 """
 import json
 
 from ..detection.manager import get_detection_manager
 from ..streaming import get_manager
-from .constants import (
-    FLOW_LEVELS,
-    SPEED_BINS,
-    TICK_SECONDS,
-    TIME_RANGES,
-    VEHICLE_CLASSES,
-)
-from .events import build_event_filters, build_events, build_wrong_way
-from .formatting import css_number, format_decimal
+from .clips import attach_clips, recent_clips
+from .constants import FLOW_LEVELS, SPEED_BINS, TIME_RANGES, VEHICLE_CLASSES
+from .events import build_event_filters
 from .live_analytics import build_live_analytics
-from .metrics import (
-    clamp,
-    classify_flow,
-    direction_status,
-    live_metrics,
-    speed_analysis,
-    vehicle_counts,
-)
-from .registry import camera_index, get_camera, list_cameras
-from .series import build_series
-from .vehicles import build_feed_vehicles
+from .registry import get_camera, list_cameras
 
 NO_DATA = "—"
+EVENTS_SHOWN = 30  # sisanya tetap tersimpan; log di layar dibatasi agar halaman tak panjang
 
 _STREAM_LABELS = {
     "idle": "MENYIAPKAN",
@@ -45,12 +30,11 @@ def build_dashboard_context(params, now) -> dict:
     """`params`: DashboardParams. `now`: datetime lokal (aware)."""
     camera = get_camera(params.camera_id)
     cfg = TIME_RANGES[params.range_key]
-    tick = int(now.timestamp() // TICK_SECONDS)
 
     context = {
         "camera": camera,
-        "cameras": _camera_tabs(camera, tick),
-        "stream": _stream_view(camera),
+        "cameras": _camera_tabs(camera),
+        "stream": _stream_view(camera) if camera else None,
         "vehicle_classes": VEHICLE_CLASSES,
         "time_range": {
             "key": params.range_key,
@@ -66,13 +50,11 @@ def build_dashboard_context(params, now) -> dict:
         "event_filters": build_event_filters(params.event_type),
     }
 
-    if camera.has_analytics:
-        context["analytics"] = True
-        context["detection"] = None
-        context.update(_simulated_analytics(camera, params, now, tick))
+    if camera is None:  # belum ada kamera: tampilan kosong yang mengarahkan ke Pengaturan
+        context.update({"analytics": False, "detection": None, "stream": None, "events": [], "clips": []})
         return context
 
-    # Kamera RTSP: analitik nyata bila deteksi sudah menghasilkan data, selain itu kosong + alasan.
+    # Analitik nyata bila deteksi sudah menghasilkan data, selain itu kosong + alasan.
     detection = get_detection_manager()
     snapshot = detection.snapshot(camera.id)
     context["detection"] = _detection_view(camera, detection.status(camera.id), snapshot)
@@ -83,62 +65,13 @@ def build_dashboard_context(params, now) -> dict:
     else:
         context["analytics"] = False
         context.update(_empty_analytics(camera, params))
+    context["events"] = context["events"][:EVENTS_SHOWN]
+    attach_clips(camera.id, context["events"])
+    context["clips"] = recent_clips(camera.id)
     return context
 
 
-# --- kamera demo (simulasi) ---------------------------------------------------
-def _simulated_analytics(camera, params, now, tick):
-    cam_index = camera_index(camera)
-    minutes_today = now.hour * 60 + now.minute + now.second / 60
-
-    live = live_metrics(camera, tick)
-    counts = vehicle_counts(camera, minutes_today)
-    speed = speed_analysis(camera, live, counts["total_raw"])
-    directions, insight = direction_status(camera, live)
-    congestion, volume = build_series(camera, cam_index, params.range_key, live)
-    level = FLOW_LEVELS[live.level]
-    show_alert = camera.wrong_index >= 0 and (tick % 8) < 3
-
-    return {
-        "flow": {
-            "key": live.level,
-            "label": level["label"],
-            "los": level["los"],
-            "desc": level["desc"],
-            "marker": css_number(clamp(live.density, 2, 98)),
-            "speed": round(live.avg_speed),
-            "density": round(live.density),
-            "rate": live.flow,
-            "travel": format_decimal(60 / live.avg_speed),
-        },
-        "directions": directions,
-        "insight": insight,
-        "kpi": {
-            "total": counts["sum_all"],
-            "flow": live.flow,
-            "flow_note": f"Puncak hari ini {round(camera.base_flow * 1.4)} kend/mnt",
-            "avg": round(live.avg_speed),
-            "avg_note": f"Batas kecepatan {camera.speed_limit} km/j",
-            "speeding": speed["speeding"],
-            "speeding_note": f"{speed['speeding_pct']}% dari total kendaraan",
-            "limit": camera.speed_limit,
-            "speeding_pct": speed["speeding_pct"],
-            "wrong": camera.wrong_today,
-            "wrong_tone": "danger" if camera.wrong_today > 0 else "",
-        },
-        "counts": counts,
-        "speed": speed,
-        "volume": volume,
-        "congestion": congestion,
-        "wrong_way": build_wrong_way(camera),
-        "events": build_events(camera, params.event_type),
-        "vehicles": build_feed_vehicles(camera, cam_index),
-        "hud": {"a": counts["sum_a"], "b": counts["sum_b"]},
-        "alert": f"Lawan arah terdeteksi · {camera.wrong_lane}" if show_alert else "",
-    }
-
-
-# --- kamera RTSP tambahan (belum ada deteksi) ------------------------------------
+# --- kamera yang belum punya data deteksi ------------------------------------
 def _empty_analytics(camera, params):
     waiting = "Menunggu data deteksi"
     return {
@@ -213,23 +146,19 @@ def _live_level(cam):
     return None
 
 
-def _camera_tabs(active_camera, tick):
+def _camera_tabs(active_camera):
     tabs = []
     for cam in list_cameras():
-        live_level = None if cam.has_analytics else _live_level(cam)
+        live_level = _live_level(cam)
         if live_level:
             level_key, level_label = live_level, FLOW_LEVELS[live_level]["label"]
-        elif cam.has_analytics:
-            cam_live = live_metrics(cam, tick)
-            level_key = classify_flow(cam_live.avg_speed, cam_live.density, cam.speed_limit)
-            level_label = FLOW_LEVELS[level_key]["label"]
         else:
             level_key, level_label = "unknown", "RTSP"
         tabs.append(
             {
                 "id": cam.id,
                 "short": cam.short,
-                "active": cam.id == active_camera.id,
+                "active": active_camera is not None and cam.id == active_camera.id,
                 "level": level_key,
                 "level_label": level_label,
             }
@@ -238,9 +167,7 @@ def _camera_tabs(active_camera, tick):
 
 
 def _stream_view(camera):
-    """Status koneksi nyata untuk kamera RTSP; None untuk kamera demo."""
-    if camera.source != "rtsp":
-        return None
+    """Status koneksi nyata kamera."""
     status = get_manager().status(camera.id)
     state = status.state if status else "idle"
     return {

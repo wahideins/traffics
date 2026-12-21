@@ -26,4 +26,4 @@ def parse_params(query) -> DashboardParams:
     if event_type not in _EVENT_KEYS:
         event_type = "all"
 
-    return DashboardParams(camera.id, range_key, event_type)
+    return DashboardParams(camera.id if camera else "", range_key, event_type)

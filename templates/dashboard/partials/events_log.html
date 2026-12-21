@@ -17,7 +17,7 @@
     </div>
   </div>
 
-  <div class="table-scroll">
+  <div class="table-scroll events-scroll" tabindex="0" aria-label="Daftar kejadian, bisa digulir">
     <table class="data-table data-table--events">
       <thead>
         <tr>
@@ -37,7 +37,7 @@
           <td class="cell-detail">{{ event.detail }}</td>
           <td class="cell-detail">{{ event.lane }}</td>
           <td><span class="badge badge--sev-{{ event.severity }}">{{ event.severity_label }}</span></td>
-          <td><button type="button" class="btn btn--ghost" disabled title="Klip tersedia setelah backend tersambung">Lihat klip</button></td>
+          <td>{% if event.clip_id %}<button type="button" class="btn btn--ghost btn--sq" data-tip="Lihat klip" aria-label="Lihat klip" data-open-clip data-clip-url="{% url 'dashboard:clip' vid=event.clip_id %}" data-clip-title="{{ event.type_label }}" data-clip-info="{{ event.detail }} · {{ event.lane }} · {{ event.time }}">{% include "includes/icon.html" with name="play" size=18 %}</button>{% elif event.type == "speed" or event.type == "wrong" %}<span class="cell-detail">Klip belum tersedia</span>{% endif %}</td>
         </tr>
         {% empty %}
         <tr>

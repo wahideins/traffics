@@ -58,3 +58,31 @@ a.btn { text-decoration: none; }
 .login__brand { display: flex; align-items: center; gap: 12px; }
 .app-header__user { display: inline-flex; align-items: center; gap: 8px; margin: 0; }
 .app-header__who { font-size: .85rem; color: var(--text-muted); max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Tombol ikon persegi dengan keterangan saat disorot (hover) atau difokuskan (keyboard, ketuk lama di ponsel). */
+.btn--sq { width: 40px; min-width: 40px; height: 40px; min-height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; flex: none; text-decoration: none; }
+.btn--sq .icon { display: block; }
+.btn--sq.btn--primary { color: var(--on-accent); }
+.admin-actions { align-items: center; }
+
+[data-tip] { position: relative; }
+[data-tip]:hover::after, [data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute; z-index: 60; bottom: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  padding: 5px 9px; border-radius: 6px; background: #0f1b33; color: #fff;
+  font-size: 12px; font-weight: 500; line-height: 1.3; white-space: nowrap; pointer-events: none;
+  box-shadow: 0 4px 14px rgba(10, 20, 38, .3);
+}
+/* Elemen paling kanan: keterangan rata kanan agar tak melewati tepi layar. */
+.admin-actions > [data-tip]:last-child:hover::after, .admin-actions > [data-tip]:last-child:focus-visible::after,
+.admin-head__side > :last-child[data-tip]:hover::after, .admin-head__side form [data-tip]:hover::after { left: auto; right: 0; transform: none; }
+@media (hover: none) { [data-tip]:hover::after { display: none; } [data-tip]:focus-visible::after { display: block; } }
+
+.admin-head__side { align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.admin-head__side form { display: flex; margin: 0; }
+.admin-head__who { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-muted); font-size: .85rem; }
+.admin-head__who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 140px; }
+.admin-head__who .icon { flex: none; }
+.admin-drawer__head .btn--sq { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
+.admin-table td { overflow-wrap: anywhere; }
+.admin-table .admin-actions { min-width: 0; }

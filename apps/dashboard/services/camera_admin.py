@@ -9,7 +9,7 @@ from ..streaming import get_manager
 from ..streaming.probe import probe_stream
 from .camera_form import validate_camera_input
 from .geo import parse_coordinates
-from .registry import demo_codes, get_live_camera, get_store
+from .registry import get_live_camera, get_store
 
 
 def probe_camera(data):
@@ -32,7 +32,6 @@ def create_camera(data):
         dir_a=cleaned.dir_a,
         dir_b=cleaned.dir_b,
         speed_limit=cleaned.speed_limit,
-        reserved_codes=demo_codes(),
     )
     try:
         if get_detection_manager().enabled:

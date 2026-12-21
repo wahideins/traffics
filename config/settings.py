@@ -12,7 +12,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_env(BASE_DIR / ".env")
 
 # --- Keamanan -------------------------------------------------------------
-SECRET_KEY = env_str("DJANGO_SECRET_KEY")
+_DEV_KEY = "dev-only-tidak-aman-isi-DJANGO_SECRET_KEY-di-.env"
+SECRET_KEY = env_str("DJANGO_SECRET_KEY", _DEV_KEY)
 DEBUG = env_bool("DJANGO_DEBUG", True)
 if not DEBUG and (SECRET_KEY == _DEV_KEY or len(SECRET_KEY) < 32):
     raise ImproperlyConfigured("DJANGO_SECRET_KEY di .env wajib diisi (min. 32 karakter) bila DJANGO_DEBUG=0.")
@@ -74,16 +75,17 @@ except ImportError:
         pass
 
 if env_str("TRAFFICSENSE_DB", "mysql").lower() == "sqlite":
+    (BASE_DIR / "data").mkdir(exist_ok=True)  # folder harus ada sebelum SQLite membuat berkasnya
     DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": BASE_DIR / "data" / "db.sqlite3"}}
 else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.mysql",
-            "NAME": env_str("TRAFFICSENSE_DB_NAME"),
-            "USER": env_str("TRAFFICSENSE_DB_USER"),
-            "PASSWORD": env_str("TRAFFICSENSE_DB_PASSWORD"),
-            "HOST": env_str("TRAFFICSENSE_DB_HOST"),
-            "PORT": env_str("TRAFFICSENSE_DB_PORT"),
+            "NAME": env_str("TRAFFICSENSE_DB_NAME", "trafficsense"),
+            "USER": env_str("TRAFFICSENSE_DB_USER", "trafficsense"),
+            "PASSWORD": env_str("TRAFFICSENSE_DB_PASSWORD", ""),
+            "HOST": env_str("TRAFFICSENSE_DB_HOST", "127.0.0.1"),
+            "PORT": env_str("TRAFFICSENSE_DB_PORT", "3306"),
             "OPTIONS": {"charset": "utf8mb4"},
             "CONN_MAX_AGE": 60,
             "CONN_HEALTH_CHECKS": True,

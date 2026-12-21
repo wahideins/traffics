@@ -5,45 +5,21 @@
       <h2 class="card__title" id="feed-title">Pantauan langsung</h2>
       <p class="card__subtitle">{{ camera.id }} · {{ camera.name }}</p>
     </div>
-    {% if analytics or camera.source == "rtsp" %}{% include "dashboard/components/legend.html" %}{% endif %}
+    {% include "dashboard/components/legend.html" %}
   </div>
 
-  <div class="feed__stage" role="group" aria-label="{% if camera.source == 'rtsp' %}Video langsung kamera {{ camera.name }}{% else %}Pratinjau simulasi kamera {{ camera.name }}{% endif %}">
-    {% if camera.source == "rtsp" %}
+  <div class="feed__stage" role="group" aria-label="Video langsung kamera {{ camera.name }}">
     <img class="feed__video" data-feed-video src="{% url 'dashboard:camera_stream' code=camera.id %}" alt="Video langsung {{ camera.name }}">
-    {% else %}
-    <div class="feed__scene" aria-hidden="true">
-      <div class="feed__road"></div>
-      <div class="feed__edge feed__edge--top"></div>
-      <div class="feed__edge feed__edge--bottom"></div>
-      <div class="feed__median"></div>
-      <div class="feed__lane-line feed__lane-line--upper"></div>
-      <div class="feed__lane-line feed__lane-line--lower"></div>
-      <div class="feed__dir feed__dir--b">Arah B · {{ camera.dir_b }} ←</div>
-      <div class="feed__dir feed__dir--a">Arah A · {{ camera.dir_a }} →</div>
-      <div class="feed__count-line"></div>
-      <div class="feed__count-label">Garis hitung</div>
-
-      <div class="feed__vehicles">
-        {% for v in vehicles %}
-        <div class="vehicle c-{{ v.key }} vehicle--{{ v.direction }}{% if v.flag %} vehicle--{{ v.flag }}{% endif %}"
-             style="top:{{ v.top }}%;width:{{ v.w }}%;height:{{ v.h }}%;animation-duration:{{ v.duration }}s;animation-delay:{{ v.delay }}s;--rest:{{ v.rest }}%">
-          <span class="vehicle__label">{{ v.label }}</span>
-        </div>
-        {% endfor %}
-      </div>
-    </div>
-    {% endif %}
 
     {% include "dashboard/partials/feed_hud.html" %}
 
     <div class="feed__overlay" role="status" hidden>Menghubungkan ke aliran…</div>
   </div>
 
-  {% if camera.source == "rtsp" %}{% include "dashboard/partials/detection_notice.html" %}{% endif %}
+  {% include "dashboard/partials/detection_notice.html" %}
 
   <ul class="feed__meta">
-    <li>{% if camera.source == "rtsp" %}Aliran · {{ camera.display_url }}{% else %}Simulasi{% endif %}</li>
+    <li>Aliran · {{ camera.display_url }}</li>
     <li>Batas kecepatan {{ camera.speed_limit }} km/j</li>
   </ul>
 </section>

@@ -1,4 +1,4 @@
-{# Header: merek, pemilih kamera, penanda mode demo, jam #}
+{# Header: merek, pemilih kamera, jam #}
 <header class="app-header">
   <div class="brand">
     <div class="brand__logo">{% include "includes/icon.html" with name="road" size=24 %}</div>
@@ -17,7 +17,6 @@
       <span class="app-header__who" title="Akun yang sedang masuk">{{ user.get_username }}</span>
       <button class="btn btn--ghost btn--icon" type="submit">Keluar</button>
     </form>
-    <span class="pill">Kamera demo: data simulasi</span>
     <div class="clock">
       <div class="clock__time" data-clock>{% now "H:i:s" %}</div>
       <div class="clock__date" data-date>{% now "l, j F Y" %}</div>

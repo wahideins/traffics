@@ -1,10 +1,9 @@
-"""Registry kamera: gabungan kamera demo dan kamera RTSP tambahan pengguna."""
+"""Registry kamera: semua kamera adalah kamera RTSP/stream yang ditambahkan di halaman Pengaturan."""
 import os
 import threading
 from pathlib import Path
 
 from .camera_store import CameraStore
-from .cameras import CAMERAS
 
 _store = None
 _lock = threading.Lock()
@@ -27,35 +26,24 @@ def get_store():
         return _store
 
 
-def demo_codes():
-    return [camera.id for camera in CAMERAS]
-
-
 def list_cameras():
-    return list(CAMERAS) + get_store().list()
+    return get_store().list()
 
 
 def find_camera(code):
     """Kamera dengan kode tersebut, atau None."""
-    for camera in list_cameras():
-        if camera.id == code:
-            return camera
-    return None
-
-
-def get_camera(code):
-    """Kamera sesuai kode; kode tak dikenal jatuh ke kamera demo pertama."""
-    return find_camera(code) or CAMERAS[0]
-
-
-def get_live_camera(code):
-    """Kamera RTSP tambahan (punya sumber nyata), atau None."""
     return get_store().get(code)
 
 
-def camera_index(camera):
-    """Indeks untuk seed simulasi (hanya bermakna bagi kamera demo)."""
-    try:
-        return CAMERAS.index(camera)
-    except ValueError:
-        return 0
+def get_camera(code):
+    """Kamera sesuai kode; kode tak dikenal jatuh ke kamera pertama. None bila belum ada kamera sama sekali."""
+    camera = find_camera(code) if code else None
+    if camera is not None:
+        return camera
+    cameras = list_cameras()
+    return cameras[0] if cameras else None
+
+
+def get_live_camera(code):
+    """Alias find_camera (semua kamera kini punya sumber stream nyata)."""
+    return get_store().get(code)

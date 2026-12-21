@@ -1,8 +1,7 @@
 """Konstanta dashboard: kelas kendaraan, level arus, rentang waktu, filter."""
 
-# Interval pembaruan panel "live" di browser (milidetik) dan skala waktu simulasi.
+# Interval pembaruan panel "live" di browser (milidetik).
 REFRESH_INTERVAL_MS = 2000
-TICK_SECONDS = 1.5
 
 # --- Kelas kendaraan ------------------------------------------------------
 # Warna didefinisikan di static/css/components/vehicle-class.css (kelas `c-<key>`).
@@ -43,7 +42,6 @@ TIME_RANGES = {
         "label": "15 menit",
         "points": 15,
         "step": 1,
-        "seed": 0,
         "unit": "Kendaraan per menit",
         "x_labels": ("-15 mnt", "-10 mnt", "-5 mnt", "Sekarang"),
     },
@@ -51,7 +49,6 @@ TIME_RANGES = {
         "label": "1 jam",
         "points": 12,
         "step": 5,
-        "seed": 1,
         "unit": "Kendaraan per 5 menit",
         "x_labels": ("-60 mnt", "-45 mnt", "-30 mnt", "-15 mnt", "Sekarang"),
     },
@@ -59,7 +56,6 @@ TIME_RANGES = {
         "label": "24 jam",
         "points": 24,
         "step": 60,
-        "seed": 2,
         "unit": "Kendaraan per jam",
         "x_labels": ("-24 j", "-18 j", "-12 j", "-6 j", "Sekarang"),
     },
