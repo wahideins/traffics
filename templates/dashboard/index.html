@@ -1,12 +1,19 @@
 {% extends "base.html" %}
 {% load static %}
 
-{% block body_attrs %}data-initial-camera="{{ camera.id }}" data-initial-range="{{ time_range.key }}" data-initial-event-type="{{ event_type }}" data-refresh-ms="{{ refresh_ms }}" data-panel-url="{% url 'dashboard:panel' name='__name__' %}"{% endblock %}
+{% block body_attrs %}data-initial-camera="{{ camera.id|default:'' }}" data-initial-range="{{ time_range.key }}" data-initial-event-type="{{ event_type }}" data-refresh-ms="{{ refresh_ms }}" data-panel-url="{% url 'dashboard:panel' name='__name__' %}"{% endblock %}
 
 {% block content %}
 <main class="page">
   {% include "dashboard/partials/header.html" %}
 
+  {% if not camera %}
+  <section class="card empty-state">
+    <h2 class="card__title">Belum ada kamera</h2>
+    <p class="card__subtitle">Tambahkan kamera RTSP, M3U8, atau ZoneMinder di Pengaturan, lalu kalibrasi zonanya.</p>
+    {% if user.is_staff or user.is_superuser %}<a class="btn btn--primary" href="{% url 'dashboard:admin_panel' %}">Buka Pengaturan</a>{% else %}<p class="card__subtitle">Minta admin untuk menambahkan kamera.</p>{% endif %}
+  </section>
+  {% else %}
   {# Baris 1: pantauan kamera + status arus #}
   <div class="row">
     <div class="col col--feed">{% include "dashboard/partials/camera_feed.html" %}</div>
@@ -34,11 +41,28 @@
   </div>
 
   <div class="row">
-    <div class="col col--full">{% include "dashboard/partials/events_log.html" %}</div>
+    <div class="col col--full">{% include "dashboard/partials/violation_clips.html" %}</div>
   </div>
 
-  <p class="footnote">CAM-01 sampai CAM-03 adalah kamera demo dengan data simulasi. Kamera RTSP ditambah dan dikalibrasi di halaman Pengaturan; dashboard menampilkan video sungguhan; hitungan dan analitiknya berasal dari deteksi (butuh model, lihat README).</p>
+  <div class="row">
+    <div class="col col--full">{% include "dashboard/partials/events_log.html" %}</div>
+  </div>
+  {% endif %}
 </main>
+
+<dialog class="dialog dialog--wide" id="clip-player" aria-labelledby="clip-player-title" data-clip-player>
+  <div class="dialog__form">
+    <header class="dialog__head">
+      <h2 class="card__title" id="clip-player-title" data-cp-title>Klip pelanggaran</h2>
+      <button type="button" class="dialog__close" data-cp-close aria-label="Tutup">×</button>
+    </header>
+    <div class="dialog__body">
+      <video class="clip-video" data-cp-video controls playsinline preload="metadata"></video>
+      <p class="admin-sub" data-cp-info></p>
+      <p class="admin-sub" data-cp-error hidden>Klip tidak bisa diputar di browser ini.</p>
+    </div>
+  </div>
+</dialog>
 {% endblock %}
 
 {% block scripts %}

@@ -1,0 +1,30 @@
+{# Panel: klip pelanggaran terbaru kamera terpilih. Butuh: camera, clips #}
+<section class="card" data-panel="violation_clips" data-refresh="live" data-depends="camera" aria-labelledby="clips-title">
+  <div class="card__head">
+    <div>
+      <h3 class="card__title" id="clips-title">Klip pelanggaran</h3>
+      <p class="card__subtitle">{{ camera.id }} · {{ clips|length }} klip terbaru{% if not clips %} (belum ada){% endif %}</p>
+    </div>
+  </div>
+  {% if clips %}
+  <ul class="clip-grid">
+    {% for c in clips %}
+    <li>
+      <button type="button" class="clip-card" data-open-clip
+              data-clip-url="{% url 'dashboard:clip' vid=c.id %}"
+              data-clip-title="{{ c.type_label }}"
+              data-clip-info="{{ c.detail }} · {{ c.lane }} · {{ c.when }}">
+        <span class="clip-card__thumb"><img src="{% url 'dashboard:clip_thumb' vid=c.id %}" alt="" loading="lazy" onerror="this.remove()"><span class="clip-card__play" aria-hidden="true">▶</span></span>
+        <span class="clip-card__body">
+          <span class="badge badge--{{ c.type }}">{{ c.type_label }}</span>
+          <span class="clip-card__detail">{{ c.detail }}</span>
+          <span class="clip-card__meta">{{ c.when }}{% if c.verification != "unverified" %} · {{ c.verification_label }}{% endif %}</span>
+        </span>
+      </button>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="events-empty">Klip muncul otomatis saat ada kendaraan melebihi batas kecepatan atau melawan arah.</p>
+  {% endif %}
+</section>

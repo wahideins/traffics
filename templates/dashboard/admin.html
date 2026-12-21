@@ -14,11 +14,11 @@
       </div>
     </div>
     <div class="admin-head__side">
-      <a class="btn btn--ghost" href="{% url 'dashboard:index' %}">← Dashboard</a>
+      <a class="btn btn--ghost btn--sq" data-tip="Ke dashboard" aria-label="Ke dashboard" href="{% url 'dashboard:index' %}">{% include "includes/icon.html" with name="home" size=18 %}</a>
+      <a class="btn btn--ghost btn--sq" data-tip="Halaman verifikasi" aria-label="Halaman verifikasi" href="{% url 'dashboard:verifier' %}">{% include "includes/icon.html" with name="shield-check" size=18 %}</a>
+      <span class="admin-head__who" data-tip="Akun yang sedang masuk">{% include "includes/icon.html" with name="user" size=16 %}<span>{{ user.get_username }}</span></span>
       <form method="post" action="{% url 'dashboard:logout' %}">{% csrf_token %}
-        <a class="btn btn--ghost" href="{% url 'dashboard:verifier' %}">Verifikasi</a>
-        <span class="admin-sub">{{ user.get_username }}</span>
-        <button class="btn btn--ghost" type="submit">Keluar</button></form>
+        <button class="btn btn--ghost btn--sq" type="submit" data-tip="Keluar" aria-label="Keluar">{% include "includes/icon.html" with name="logout" size=18 %}</button></form>
     </div>
   </header>
 
@@ -26,7 +26,7 @@
   <div class="admin-backdrop" data-menu-backdrop hidden></div>
   <nav class="admin-drawer" id="admin-drawer" data-drawer aria-label="Menu pengaturan" hidden>
     <div class="admin-drawer__head"><strong>Menu</strong>
-      <button type="button" class="btn btn--ghost" data-menu-close aria-label="Tutup menu">✕</button></div>
+      <button type="button" class="btn btn--ghost btn--sq" data-tip="Tutup menu" aria-label="Tutup menu" data-menu-close>{% include "includes/icon.html" with name="x" size=18 %}</button></div>
     <div class="admin-drawer__group">Model dan deteksi</div>
     <a class="admin-nav" href="#model" data-nav="model">Model deteksi</a>
     <a class="admin-nav" href="#detection" data-nav="detection">Deteksi</a>
@@ -58,10 +58,10 @@
           <td>{{ m.size_mb }} MB</td>
           <td>{% if m.active %}<span class="badge badge--lancar">dipakai</span>{% else %}–{% endif %}</td>
           <td class="admin-actions">
-            <button type="button" class="btn btn--ghost" data-model-test="{% url 'dashboard:admin_model_test' name=m.name %}">Uji</button>
+            <button type="button" class="btn btn--ghost btn--sq" data-tip="Uji kecepatan model" aria-label="Uji kecepatan model" data-model-test="{% url 'dashboard:admin_model_test' name=m.name %}">{% include "includes/icon.html" with name="flask" size=18 %}</button>
             {% if not m.active %}
-            <button type="button" class="btn btn--primary" data-model-post="{% url 'dashboard:admin_model_use' name=m.name %}">Pakai</button>
-            <button type="button" class="btn btn--danger" data-model-post="{% url 'dashboard:admin_model_delete' name=m.name %}" data-confirm="Hapus {{ m.name }}?">Hapus</button>
+            <button type="button" class="btn btn--primary btn--sq" data-tip="Pakai model ini" aria-label="Pakai model ini" data-model-post="{% url 'dashboard:admin_model_use' name=m.name %}">{% include "includes/icon.html" with name="check" size=18 %}</button>
+            <button type="button" class="btn btn--danger btn--sq" data-tip="Hapus model" aria-label="Hapus model" data-model-post="{% url 'dashboard:admin_model_delete' name=m.name %}" data-confirm="Hapus {{ m.name }}?">{% include "includes/icon.html" with name="trash" size=18 %}</button>
             {% endif %}
           </td>
         </tr>
@@ -129,9 +129,9 @@
           <td>{{ r.started }}</td><td>{{ r.duration }}</td><td>{{ r.size }}</td><td>{{ r.status }}</td>
           <td class="admin-actions">
             {% if not r.live %}
-            {% if r.playable %}<a class="btn btn--ghost" target="_blank" rel="noopener" href="{% url 'dashboard:admin_recording_file' rec_id=r.id %}">Putar</a>{% endif %}
-            <a class="btn btn--ghost" href="{% url 'dashboard:admin_recording_file' rec_id=r.id %}?download=1">Unduh</a>
-            <button type="button" class="btn btn--danger" data-post="{% url 'dashboard:admin_recording_delete' rec_id=r.id %}" data-confirm="Hapus rekaman ini?" data-reload="1">Hapus</button>
+            {% if r.playable %}<a class="btn btn--ghost btn--sq" data-tip="Putar rekaman" aria-label="Putar rekaman" target="_blank" rel="noopener" href="{% url 'dashboard:admin_recording_file' rec_id=r.id %}">{% include "includes/icon.html" with name="play" size=18 %}</a>{% endif %}
+            <a class="btn btn--ghost btn--sq" data-tip="Unduh rekaman" aria-label="Unduh rekaman" href="{% url 'dashboard:admin_recording_file' rec_id=r.id %}?download=1">{% include "includes/icon.html" with name="download" size=18 %}</a>
+            <button type="button" class="btn btn--danger btn--sq" data-tip="Hapus rekaman" aria-label="Hapus rekaman" data-post="{% url 'dashboard:admin_recording_delete' rec_id=r.id %}" data-confirm="Hapus rekaman ini?" data-reload="1">{% include "includes/icon.html" with name="trash" size=18 %}</button>
             {% endif %}
           </td>
         </tr>
@@ -170,11 +170,11 @@
             <div class="admin-sub" data-verify-meta>{% if v.verified_at %}{{ v.verified_at }}{% if v.verified_by %} oleh {{ v.verified_by }}{% endif %}{% endif %}{% if v.note %} · {{ v.note }}{% endif %}</div></td>
           <td class="admin-actions">
             {% if v.ready %}
-            <button type="button" class="btn btn--primary" data-view-clip>Lihat klip</button>
-            <a class="btn btn--ghost" href="{% url 'dashboard:admin_violation_clip' vid=v.id %}?download=1">Unduh</a>
+            <button type="button" class="btn btn--primary btn--sq" data-tip="Lihat klip dan verifikasi" aria-label="Lihat klip dan verifikasi" data-view-clip>{% include "includes/icon.html" with name="play" size=18 %}</button>
+            <a class="btn btn--ghost btn--sq" data-tip="Unduh klip" aria-label="Unduh klip" href="{% url 'dashboard:admin_violation_clip' vid=v.id %}?download=1">{% include "includes/icon.html" with name="download" size=18 %}</a>
             {% endif %}
             {% if not v.pending %}
-            <button type="button" class="btn btn--danger" data-post="{% url 'dashboard:admin_violation_delete' vid=v.id %}" data-confirm="Hapus catatan dan klip ini?" data-reload="1">Hapus</button>
+            <button type="button" class="btn btn--danger btn--sq" data-tip="Hapus catatan dan klip" aria-label="Hapus catatan dan klip" data-post="{% url 'dashboard:admin_violation_delete' vid=v.id %}" data-confirm="Hapus catatan dan klip ini?" data-reload="1">{% include "includes/icon.html" with name="trash" size=18 %}</button>
             {% endif %}
           </td>
         </tr>
@@ -240,10 +240,10 @@
           <td>{{ a.last_login }}</td>
           <td class="admin-actions">
             {% if a.manageable %}
-            <button type="button" class="btn btn--ghost" data-post="{% url 'dashboard:admin_account_role' uid=a.id %}" data-reload="1">{% if a.role_key == "verifier" %}Jadikan pengguna{% else %}Jadikan verifikator{% endif %}</button>
-            <button type="button" class="btn btn--ghost" data-account-password data-url="{% url 'dashboard:admin_account_password' uid=a.id %}" data-name="{{ a.username }}">Ubah sandi</button>
-            <button type="button" class="btn btn--ghost" data-post="{% url 'dashboard:admin_account_toggle' uid=a.id %}" data-reload="1">{% if a.active %}Nonaktifkan{% else %}Aktifkan{% endif %}</button>
-            <button type="button" class="btn btn--danger" data-post="{% url 'dashboard:admin_account_delete' uid=a.id %}" data-confirm="Hapus akun {{ a.username }}?" data-reload="1">Hapus</button>
+            <button type="button" class="btn btn--ghost btn--sq" data-tip="{% if a.role_key == 'verifier' %}Jadikan pengguna biasa{% else %}Jadikan verifikator{% endif %}" aria-label="{% if a.role_key == 'verifier' %}Jadikan pengguna biasa{% else %}Jadikan verifikator{% endif %}" data-post="{% url 'dashboard:admin_account_role' uid=a.id %}" data-reload="1">{% if a.role_key == "verifier" %}{% include "includes/icon.html" with name="user" size=18 %}{% else %}{% include "includes/icon.html" with name="shield-check" size=18 %}{% endif %}</button>
+            <button type="button" class="btn btn--ghost btn--sq" data-tip="Ubah sandi" aria-label="Ubah sandi" data-account-password data-url="{% url 'dashboard:admin_account_password' uid=a.id %}" data-name="{{ a.username }}">{% include "includes/icon.html" with name="key" size=18 %}</button>
+            <button type="button" class="btn btn--ghost btn--sq" data-tip="{% if a.active %}Nonaktifkan akun{% else %}Aktifkan akun{% endif %}" aria-label="{% if a.active %}Nonaktifkan akun{% else %}Aktifkan akun{% endif %}" data-post="{% url 'dashboard:admin_account_toggle' uid=a.id %}" data-reload="1">{% include "includes/icon.html" with name="power" size=18 %}</button>
+            <button type="button" class="btn btn--danger btn--sq" data-tip="Hapus akun" aria-label="Hapus akun" data-post="{% url 'dashboard:admin_account_delete' uid=a.id %}" data-confirm="Hapus akun {{ a.username }}?" data-reload="1">{% include "includes/icon.html" with name="trash" size=18 %}</button>
             {% else %}<span class="admin-sub">{% if a.admin %}dikelola lewat createsuperuser{% endif %}</span>{% endif %}
           </td>
         </tr>

@@ -4,7 +4,7 @@ Setiap panel punya satu template partial. JS meminta
 `/panels/<nama>/?camera=...&range=...&event_type=...` lalu mengganti elemen
 panel lama dengan HTML yang dikembalikan di sini.
 """
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
@@ -29,6 +29,7 @@ PANEL_TEMPLATES = {
     "congestion_chart": _P + "congestion_chart.html",
     "speed_chart": _P + "speed_chart.html",
     "wrong_way": _P + "wrong_way.html",
+    "violation_clips": _P + "violation_clips.html",
     "events_log": _P + "events_log.html",
 }
 
@@ -41,4 +42,6 @@ def panel(request, name):
         raise Http404("Panel tidak dikenal")
     params = parse_params(request.GET)
     context = build_dashboard_context(params, now=timezone.localtime())
+    if context["camera"] is None and name != "camera_tabs":
+        return HttpResponse(status=204)  # belum ada kamera: hanya halaman utama yang punya tampilan kosong
     return render(request, template, context)

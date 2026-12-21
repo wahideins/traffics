@@ -3,7 +3,8 @@
 Dashboard memakai Django. Status tahap ini:
 
 - **Nyata:** menambah/menghapus kamera RTSP, tes koneksi, dan video langsung (RTSP → MJPEG di browser).
-- **Simulasi:** CAM-01 sampai CAM-03 (kamera demo) beserta seluruh analitiknya.
+- **Tanpa data contoh:** dashboard kosong sampai admin menambahkan kamera di Pengaturan; angka baru muncul dari deteksi sungguhan.
+- **Klip pelanggaran di dashboard:** panel "Klip pelanggaran" dan tombol "Lihat klip" di log kejadian memutar klip pelanggaran kecepatan/lawan arah (hanya putar; verifikasi di halaman Verifikator).
 - **Deteksi nyata (butuh model):** untuk kamera RTSP, hitungan per arah dan kelas, kecepatan,
   lawan arah, kepadatan, status arus, dan kejadian dihitung dari video. Tanpa model, panel
   analitik kamera RTSP kosong ("—") dengan penjelasan, bukan angka palsu.
@@ -82,7 +83,7 @@ Setelah memperbarui, jalankan `python manage.py migrate` (migrasi 0002 menambah 
 - URL kamera (termasuk kredensialnya) tersimpan apa adanya di tabel `dashboard_camera`; batasi akses ke database.
 
 Buka http://127.0.0.1:8000/ . Pilihan kamera, rentang waktu, dan filter kejadian
-ikut tersimpan di URL (`?camera=CAM-02&range=1h&event_type=wrong`).
+ikut tersimpan di URL (`?camera=CAM-01&range=1h&event_type=wrong`).
 
 Tes:
 

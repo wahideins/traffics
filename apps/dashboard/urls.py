@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import accounts, admin_panel, cameras, pages, panels
+from .views import accounts, admin_panel, cameras, clips, pages, panels
 from .views.landing import pages as landing
 from .views.verifier import queue as verifier
 
@@ -10,6 +10,8 @@ urlpatterns = [
     # Masuk / keluar (satu-satunya halaman yang boleh dibuka tanpa login)
     path("masuk/", accounts.login_view, name="login"),
     path("keluar/", accounts.logout_view, name="logout"),
+    path("klip/<int:vid>/", clips.clip, name="clip"),
+    path("klip/<int:vid>/gambar/", clips.thumb, name="clip_thumb"),
     # Verifikator (folder terpisah: views/verifier, templates/verifier, static/*/verifier)
     path("verifikasi/", verifier.queue, name="verifier"),
     path("verifikasi/<int:vid>/klip/", verifier.clip, name="verifier_clip"),

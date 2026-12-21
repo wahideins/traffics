@@ -6,5 +6,3 @@ staticfiles/
 .env
 .DS_Store
 data/
-*.pt
-config/

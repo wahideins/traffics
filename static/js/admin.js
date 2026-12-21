@@ -7,9 +7,11 @@ import { initAdminMenu } from "./modules/admin-menu.js";
 import { initAccounts } from "./modules/accounts.js";
 import { initCameraLocation } from "./modules/camera-location.js";
 import { initClipViewer } from "./modules/clip-viewer.js";
+import { initTableLabels } from "./modules/table-labels.js";
 
 const root = qs("[data-admin]");
 const menu = initAdminMenu(root);
+initTableLabels();
 initClipViewer(root);
 initAccounts(root);
 initCameraLocation(root, () => location.reload());

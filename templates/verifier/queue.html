@@ -10,12 +10,11 @@
       <p class="admin-sub">Tonton klip, lalu tandai benar pelanggaran atau salah deteksi. Hasilnya dipakai untuk menilai akurasi deteksi.</p>
     </div>
     <div class="admin-head__side">
-      <a class="btn btn--ghost" href="{% url 'dashboard:index' %}">Dashboard</a>
-      {% if user.is_staff or user.is_superuser %}<a class="btn btn--ghost" href="{% url 'dashboard:admin_panel' %}">Pengaturan</a>{% endif %}
-      <form class="app-header__user" method="post" action="{% url 'dashboard:logout' %}">{% csrf_token %}
-        <span class="app-header__who">{{ user.get_username }}</span>
-        <button class="btn btn--ghost" type="submit">Keluar</button>
-      </form>
+      <a class="btn btn--ghost btn--sq" data-tip="Ke dashboard" aria-label="Ke dashboard" href="{% url 'dashboard:index' %}">{% include "includes/icon.html" with name="home" size=18 %}</a>
+      {% if user.is_staff or user.is_superuser %}<a class="btn btn--ghost btn--sq" data-tip="Pengaturan" aria-label="Pengaturan" href="{% url 'dashboard:admin_panel' %}">{% include "includes/icon.html" with name="settings" size=18 %}</a>{% endif %}
+      <span class="admin-head__who" data-tip="Akun yang sedang masuk">{% include "includes/icon.html" with name="user" size=16 %}<span>{{ user.get_username }}</span></span>
+      <form method="post" action="{% url 'dashboard:logout' %}">{% csrf_token %}
+        <button class="btn btn--ghost btn--sq" type="submit" data-tip="Keluar" aria-label="Keluar">{% include "includes/icon.html" with name="logout" size=18 %}</button></form>
     </div>
   </header>
 
@@ -63,7 +62,7 @@
           <span class="admin-verify admin-verify--{{ v.verification }}" data-badge>{{ v.verify_label }}</span></div>
         <div class="admin-sub">{{ v.camera }} · {{ v.when }}</div>
         <div class="admin-sub">{{ v.detail }}{% if v.lane %} · {{ v.lane }}{% endif %}</div>
-        <div class="admin-sub" data-meta>{% if v.verified_by %}Oleh {{ v.verified_by }}{% if v.verified_at %} · {{ v.verified_at }}{% endif %}{% endif %}{% if v.note %} · {{ v.note }}{% endif %}</div>
+        <div class="admin-sub vf-meta" data-meta>{% if v.verified_by %}Oleh {{ v.verified_by }}{% if v.verified_at %} · {{ v.verified_at }}{% endif %}{% endif %}{% if v.note %} · {{ v.note }}{% endif %}</div>
       </div>
     </li>
     {% endfor %}
@@ -74,9 +73,9 @@
 
   {% if q.pager.pages > 1 %}
   <nav class="vf-pager" aria-label="Halaman">
-    {% if q.pager.has_prev %}<a class="btn btn--ghost" href="?status={{ q.filters.status }}&camera={{ q.filters.camera }}&type={{ q.filters.type }}&page={{ q.pager.page|add:'-1' }}">← Sebelumnya</a>{% endif %}
+    {% if q.pager.has_prev %}<a class="btn btn--ghost btn--sq" data-tip="Halaman sebelumnya" aria-label="Halaman sebelumnya" href="?status={{ q.filters.status }}&camera={{ q.filters.camera }}&type={{ q.filters.type }}&page={{ q.pager.page|add:'-1' }}">{% include "includes/icon.html" with name="arrow-left" size=18 %}</a>{% endif %}
     <span class="admin-sub">Halaman {{ q.pager.page }} dari {{ q.pager.pages }} · {{ q.pager.total }} klip</span>
-    {% if q.pager.has_next %}<a class="btn btn--ghost" href="?status={{ q.filters.status }}&camera={{ q.filters.camera }}&type={{ q.filters.type }}&page={{ q.pager.page|add:'1' }}">Berikutnya →</a>{% endif %}
+    {% if q.pager.has_next %}<a class="btn btn--ghost btn--sq" data-tip="Halaman berikutnya" aria-label="Halaman berikutnya" href="?status={{ q.filters.status }}&camera={{ q.filters.camera }}&type={{ q.filters.type }}&page={{ q.pager.page|add:'1' }}">{% include "includes/icon.html" with name="arrow-right" size=18 %}</a>{% endif %}
   </nav>
   {% endif %}
 
@@ -97,8 +96,8 @@
         <p class="admin-sub vf-keys">Pintasan: <kbd>B</kbd> benar · <kbd>S</kbd> salah deteksi · <kbd>R</kbd> reset · <kbd>←</kbd> <kbd>→</kbd> pindah klip</p>
       </div>
       <footer class="dialog__foot">
-        <button type="button" class="btn btn--ghost" data-prev>← Sebelumnya</button>
-        <button type="button" class="btn btn--ghost" data-next>Berikutnya →</button>
+        <button type="button" class="btn btn--ghost btn--sq" data-tip="Klip sebelumnya" aria-label="Klip sebelumnya" data-prev>{% include "includes/icon.html" with name="arrow-left" size=18 %}</button>
+        <button type="button" class="btn btn--ghost btn--sq" data-tip="Klip berikutnya" aria-label="Klip berikutnya" data-next>{% include "includes/icon.html" with name="arrow-right" size=18 %}</button>
         <span class="dialog__spacer"></span>
         <button type="button" class="btn btn--ghost" data-decide="unverified">Reset</button>
         <button type="button" class="btn btn--danger" data-decide="rejected">Salah deteksi</button>
