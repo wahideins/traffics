@@ -131,3 +131,15 @@
   font-size: 12px;
   color: var(--text-muted);
 }
+
+/* Susunan baru: baris atas (hamburger, merek, jam), pemilih kamera di bawahnya. */
+.app-header { flex-direction: column; align-items: stretch; gap: 12px; }
+.app-header__bar { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.app-header__bar .brand { min-width: 0; }
+.app-header__bar .clock { margin-left: auto; text-align: right; flex: none; }
+.admin-drawer__who { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: var(--text-2); font-weight: 600; overflow-wrap: anywhere; }
+.admin-nav--button { width: 100%; text-align: left; background: none; border: 0; font: inherit; cursor: pointer; }
+.admin-nav--button:hover { background: var(--surface-muted); }
+[id="pantauan"], [id="ringkasan"], [id="analitik"], [id="klip"], [id="kejadian"] { scroll-margin-top: 12px; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

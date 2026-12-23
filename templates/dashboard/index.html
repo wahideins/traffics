@@ -15,16 +15,16 @@
   </section>
   {% else %}
   {# Baris 1: pantauan kamera + status arus #}
-  <div class="row">
+  <div class="row" id="pantauan">
     <div class="col col--feed">{% include "dashboard/partials/camera_feed.html" %}</div>
     <div class="col col--status">{% include "dashboard/partials/flow_status.html" %}</div>
   </div>
 
   {# Ringkasan #}
-  {% include "dashboard/partials/kpi_cards.html" %}
+  <div id="ringkasan">{% include "dashboard/partials/kpi_cards.html" %}</div>
 
   {# Analitik #}
-  <div class="section-head">
+  <div class="section-head" id="analitik">
     <h2 class="section-title">Analitik</h2>
     {% include "dashboard/partials/range_toggle.html" %}
   </div>
@@ -40,11 +40,11 @@
     <div class="col col--narrow">{% include "dashboard/partials/wrong_way.html" %}</div>
   </div>
 
-  <div class="row">
+  <div class="row" id="klip">
     <div class="col col--full">{% include "dashboard/partials/violation_clips.html" %}</div>
   </div>
 
-  <div class="row">
+  <div class="row" id="kejadian">
     <div class="col col--full">{% include "dashboard/partials/events_log.html" %}</div>
   </div>
   {% endif %}

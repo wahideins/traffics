@@ -4,9 +4,6 @@ img, video { max-width: 100%; }
 
 @media (max-width: 900px) {
   .col--feed, .col--status, .col--half, .col--wide, .col--mid, .col--narrow { flex: 1 1 100%; }
-  .app-header { flex-direction: column; align-items: stretch; }
-  .app-header__side { justify-content: space-between; }
-  .clock { text-align: left; }
 }
 
 @media (max-width: 640px) {
@@ -32,12 +29,10 @@ img, video { max-width: 100%; }
   .camera-tabs::-webkit-scrollbar { display: none; }
   .camera-tab { flex: none; scroll-snap-align: start; }
 
-  .app-header__side { gap: 8px; }
-  .app-header__side .btn { padding: 0 12px; }
-  .app-header__user { display: flex; align-items: center; gap: 8px; min-width: 0; }
-  .app-header__who { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .clock { display: flex; align-items: baseline; gap: 8px; margin-left: auto; }
+  .brand__tagline { display: none; }
+  .app-header__bar { gap: 10px; }
   .clock__time { font-size: 16px; }
+  .clock__date { display: none; }
 
   /* Filter berupa deretan yang bisa digeser, bukan tumpukan baris */
   .chip-group { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; max-width: 100%; }
