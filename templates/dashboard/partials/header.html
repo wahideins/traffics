@@ -1,25 +1,43 @@
-{# Header: merek, pemilih kamera, jam #}
+{# Header: menu hamburger, merek, jam, lalu pemilih kamera. Akun dan tautan lain ada di laci menu. #}
 <header class="app-header">
-  <div class="brand">
-    <div class="brand__logo">{% include "includes/icon.html" with name="road" size=24 %}</div>
-    <div>
-      <h1 class="brand__name">TrafficSense</h1>
-      <p class="brand__tagline">Analitik lalu lintas berbasis CCTV</p>
+  <div class="app-header__bar">
+    <button type="button" class="admin-burger" data-nav-toggle aria-label="Buka menu" aria-expanded="false" aria-controls="app-drawer">
+      <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+    </button>
+    <div class="brand">
+      <div class="brand__logo">{% include "includes/icon.html" with name="road" size=24 %}</div>
+      <div>
+        <h1 class="brand__name">TrafficSense</h1>
+        <p class="brand__tagline">Analitik lalu lintas berbasis CCTV</p>
+      </div>
     </div>
-  </div>
-
-  {% include "dashboard/partials/camera_tabs.html" %}
-
-  <div class="app-header__side">
-    {% if is_verifier %}<a class="btn btn--ghost btn--icon" href="{% url 'dashboard:verifier' %}">Verifikasi</a>{% endif %}
-    {% if user.is_staff or user.is_superuser %}<a class="btn btn--ghost btn--icon" href="{% url 'dashboard:admin_panel' %}">Pengaturan</a>{% endif %}
-    <form class="app-header__user" method="post" action="{% url 'dashboard:logout' %}">{% csrf_token %}
-      <span class="app-header__who" title="Akun yang sedang masuk">{{ user.get_username }}</span>
-      <button class="btn btn--ghost btn--icon" type="submit">Keluar</button>
-    </form>
     <div class="clock">
       <div class="clock__time" data-clock>{% now "H:i:s" %}</div>
       <div class="clock__date" data-date>{% now "l, j F Y" %}</div>
     </div>
   </div>
+
+  {% include "dashboard/partials/camera_tabs.html" %}
 </header>
+
+<div class="admin-backdrop" data-nav-backdrop hidden></div>
+<nav class="admin-drawer" id="app-drawer" data-nav-drawer aria-label="Menu dashboard" hidden>
+  <div class="admin-drawer__head"><strong>Menu</strong>
+    <button type="button" class="btn btn--ghost btn--sq" data-tip="Tutup menu" aria-label="Tutup menu" data-nav-close>{% include "includes/icon.html" with name="x" size=18 %}</button></div>
+  <div class="admin-drawer__who">{% include "includes/icon.html" with name="user" size=18 %}<span>{{ user.get_username }}</span></div>
+  {% if camera %}
+  <div class="admin-drawer__group">Bagian dashboard</div>
+  <a class="admin-nav" href="#pantauan">Pantauan kamera</a>
+  <a class="admin-nav" href="#ringkasan">Ringkasan</a>
+  <a class="admin-nav" href="#analitik">Analitik</a>
+  <a class="admin-nav" href="#klip">Klip pelanggaran</a>
+  <a class="admin-nav" href="#kejadian">Kejadian terbaru</a>
+  {% endif %}
+  <div class="admin-drawer__group">Halaman lain</div>
+  <a class="admin-nav" href="{% url 'dashboard:landing' %}">Peta kamera publik</a>
+  {% if is_verifier %}<a class="admin-nav" href="{% url 'dashboard:verifier' %}">Verifikasi pelanggaran</a>{% endif %}
+  {% if user.is_staff or user.is_superuser %}<a class="admin-nav" href="{% url 'dashboard:admin_panel' %}">Pengaturan</a>{% endif %}
+  <div class="admin-drawer__group">Akun</div>
+  <form method="post" action="{% url 'dashboard:logout' %}">{% csrf_token %}
+    <button class="admin-nav admin-nav--button" type="submit">Keluar</button></form>
+</nav>

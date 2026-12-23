@@ -1,6 +1,7 @@
 // Titik masuk front-end dashboard.
 import { startClock } from "./modules/clock.js";
 import { showConnecting } from "./modules/connection.js";
+import { initNavMenu } from "./modules/nav-menu.js";
 import { initClipPlayer } from "./modules/clip-player.js";
 import { initControls } from "./modules/controls.js";
 import { refreshDependents, startPolling } from "./modules/panels.js";
@@ -14,5 +15,6 @@ subscribe(async (_state, changedKeys) => {
 
 initControls();
 initClipPlayer();
+initNavMenu();
 startClock();
 startPolling();
