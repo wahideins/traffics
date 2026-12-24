@@ -4,3 +4,4 @@ opencv-python-headless>=4.8
 numpy>=1.26
 onnxruntime>=1.17
 imageio-ffmpeg>=0.4  # ffmpeg bawaan untuk rekaman/klip H.264 tanpa instal manual
+openvino>=2024.0  # opsional: mesin inferensi OpenVINO (lebih cepat di CPU/GPU Intel, model INT8); tanpa ini tetap memakai onnxruntime

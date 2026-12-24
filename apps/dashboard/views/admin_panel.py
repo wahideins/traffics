@@ -107,21 +107,22 @@ def reset(request):
 @require_POST
 @admin_only
 def model_upload(request):
-    upload = request.FILES.get("file")
-    if upload is None:
-        return _json_error("Pilih berkas .onnx dulu.")
+    uploads = request.FILES.getlist("file")
+    if not uploads:
+        return _json_error("Pilih berkas model dulu (.onnx, atau .xml dan .bin).")
     try:
-        info = admin_actions.upload_model(upload.name, upload.chunks())
+        name, info = admin_actions.upload_models([(u.name, u.chunks()) for u in uploads])
     except ModelError as exc:
         return _json_error(exc)
-    return JsonResponse({"ok": True, "name": upload.name, "info": info})
+    return JsonResponse({"ok": True, "name": name, "info": info})
 
 
 @require_POST
 @admin_only
 def model_test(request, name):
     try:
-        return JsonResponse({"ok": True, "info": admin_actions.test_model(name)})
+        info = admin_actions.test_model(name, request.POST.get("backend", ""), request.POST.get("provider", ""))
+        return JsonResponse({"ok": True, "info": info})
     except ModelError as exc:
         return _json_error(exc)
 

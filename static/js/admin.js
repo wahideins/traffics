@@ -27,7 +27,8 @@ const message = (res) => res.data?.message || (res.ok ? "Selesai." : `Gagal (HTT
 
 function describeModel(info) {
   const lines = [
-    `Keluaran: ${info.layout}, masukan ${info.input}, perangkat ${(info.provider || "").toUpperCase()}`,
+    `Mesin: ${info.backend}, perangkat: ${(info.provider || "").toUpperCase()}`,
+    `Keluaran: ${info.layout}, masukan ${info.input}`,
     `Kecepatan uji: ${info.ms} ms per frame (sekitar ${info.max_fps} fps)`,
   ];
   (info.warnings || []).forEach((w) => lines.push(`⚠ ${w}`));
@@ -81,7 +82,10 @@ root.addEventListener("click", async (event) => {
     const name = btn.closest("[data-model]").dataset.model;
     btn.disabled = true;
     showResult(name, "Menguji… (bisa beberapa detik)");
-    const res = await postForm(modelTest);
+    const body = new FormData();
+    body.set("backend", qs("[data-test-backend]", root)?.value || "");
+    body.set("provider", qs("[data-test-device]", root)?.value || "");
+    const res = await postForm(modelTest, body);
     btn.disabled = false;
     showResult(name, res.ok ? describeModel(res.data.info) : message(res));
   } else if (modelPost || post) {

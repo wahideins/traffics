@@ -47,25 +47,52 @@ def set_active_model(name):
     runtime.restart_all()
 
 
-def test_model(name):
+BACKENDS = ("onnxruntime", "openvino")
+DEVICES = ("auto", "cpu", "gpu", "cuda", "dml")
+
+
+def test_model(name, backend="", provider=""):
+    """Ukur kecepatan model. `backend`/`provider` kosong = pakai pengaturan; terisi = coba sementara."""
     store = app_settings.get_store()
     model_tools.check_name(name)
     if name not in store.model_names():
         raise model_tools.ModelError("Model tidak ditemukan.")
-    return model_tools.inspect_model(store.models_dir / name, store.detection_config())
+    if backend and backend not in BACKENDS:
+        raise model_tools.ModelError("Mesin inferensi tidak dikenal.")
+    if provider and provider not in DEVICES:
+        raise model_tools.ModelError("Perangkat tidak dikenal.")
+    return model_tools.inspect_model(store.models_dir / name, store.detection_config(), backend=backend or None, provider=provider or None)
 
 
-def upload_model(name, chunks):
-    """Simpan unggahan lalu uji; bila gagal diuji, berkasnya dihapus. Kembalikan hasil uji."""
+def upload_models(files):
+    """Simpan satu atau beberapa berkas (`[(nama, potongan_bytes)]`) lalu uji modelnya.
+
+    Untuk OpenVINO, pilih .xml dan .bin sekaligus. Pasangan .bin disimpan lebih dulu. Bila pengujian gagal,
+    semua berkas yang baru disimpan dihapus. Kembalikan (nama_model, hasil_uji).
+    """
     store = app_settings.get_store()
-    path = model_tools.save_model(store.models_dir, name, chunks)
+    files = sorted(files, key=lambda f: 0 if f[0].lower().endswith(".bin") else 1)
+    if len(files) > 2 or len({f[0].rsplit(".", 1)[0].lower() for f in files}) > 1:
+        raise model_tools.ModelError("Unggah satu model saja: satu .onnx, atau pasangan .xml dan .bin dengan nama dasar sama.")
+    saved = []
     try:
-        return model_tools.inspect_model(path, store.detection_config(), runs=2)
-    except model_tools.ModelError:
-        try:
-            path.unlink()
-        except OSError:
-            pass
+        for name, chunks in files:
+            saved.append(model_tools.save_model(store.models_dir, name, chunks))
+        main = next((p for p in saved if p.suffix.lower() in model_tools.MODEL_SUFFIXES), None)
+        if main is None:
+            raise model_tools.ModelError("Berkas .bin tersimpan, tetapi belum ada .xml pasangannya. Unggah juga berkas .xml-nya.")
+        if main.suffix.lower() == ".xml" and not model_tools.bin_of(main).is_file():
+            raise model_tools.ModelError("Berkas .xml butuh pasangan .bin dengan nama dasar yang sama. Pilih keduanya sekaligus.")
+        return main.name, model_tools.inspect_model(main, store.detection_config(), runs=2)
+    except model_tools.ModelError as exc:
+        # .bin yatim sengaja dibiarkan agar .xml-nya bisa diunggah menyusul.
+        orphan_bin = len(saved) == 1 and saved[0].suffix.lower() == ".bin" and "pasangan .xml" in str(exc)
+        if not orphan_bin:
+            for path in saved:
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
         raise
 
 
@@ -142,6 +169,20 @@ def system_info():
         info["Perangkat tersedia"] = ", ".join(p.replace("ExecutionProvider", "") for p in ort.get_available_providers())
     except ImportError:
         info["onnxruntime"] = "belum terpasang"
+    try:
+        import openvino as ov
+
+        core = ov.Core()
+        info["openvino"] = ov.__version__.split("-")[0]
+        names = []
+        for dev in core.available_devices:
+            try:
+                names.append(f"{dev} ({core.get_property(dev, 'FULL_DEVICE_NAME')})")
+            except Exception:  # noqa: BLE001
+                names.append(dev)
+        info["Perangkat OpenVINO"] = ", ".join(names) or "-"
+    except ImportError:
+        info["openvino"] = "belum terpasang (opsional: pip install openvino)"
     try:
         import cv2
 

@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Optional
 
+from ..detection.model_tools import is_model_file
 from ..detection.config import DetectionConfig, load_config as load_detection_env
 from .dbutil import db_op
 from ..recording.config import RecordingConfig, load_config as load_recording_env
@@ -46,10 +47,14 @@ GROUPS = {
 
 FIELDS = (
     Field("model", "detection", "detection", "Model aktif", "choice",
-          "Berkas .onnx di folder model. Kosong memakai TRAFFICSENSE_MODEL.", env="TRAFFICSENSE_MODEL"),
+          "Berkas .onnx atau OpenVINO (.xml + .bin) di folder model. Kosong memakai TRAFFICSENSE_MODEL.", env="TRAFFICSENSE_MODEL"),
+    Field("backend", "detection", "detection", "Mesin inferensi", "choice",
+          "ONNX Runtime memakai berkas .onnx. OpenVINO biasanya lebih cepat di CPU/GPU Intel dan wajib untuk model .xml (termasuk INT8). Butuh pip install openvino.",
+          choices=(("onnxruntime", "ONNX Runtime"), ("openvino", "OpenVINO"), ("auto", "Otomatis (OpenVINO bila terpasang)")),
+          env="TRAFFICSENSE_BACKEND"),
     Field("provider", "detection", "detection", "Perangkat inferensi", "choice",
-          "Auto memilih GPU bila ada (CUDA/DirectML), selain itu CPU.",
-          choices=(("auto", "Otomatis"), ("cpu", "CPU"), ("cuda", "GPU NVIDIA (CUDA)"), ("dml", "GPU DirectML (Windows)")),
+          "Auto memilih sendiri. CPU selalu ada. GPU Intel hanya untuk OpenVINO. CUDA dan DirectML hanya untuk ONNX Runtime. Perangkat yang tidak tersedia diganti CPU.",
+          choices=(("auto", "Otomatis"), ("cpu", "CPU"), ("gpu", "GPU Intel (OpenVINO)"), ("cuda", "GPU NVIDIA (CUDA)"), ("dml", "GPU DirectML (Windows)")),
           env="TRAFFICSENSE_PROVIDER"),
     Field("imgsz", "detection", "detection", "Ukuran masukan model", "choice",
           "Dipakai bila model berukuran dinamis. Lebih besar = kendaraan kecil lebih terdeteksi, tetapi lebih lambat.",
@@ -185,7 +190,7 @@ class SettingsStore:
 
     def model_names(self):
         try:
-            return sorted(p.name for p in self.models_dir.iterdir() if p.is_file() and p.suffix.lower() == ".onnx")
+            return sorted(p.name for p in self.models_dir.iterdir() if p.is_file() and is_model_file(p))
         except OSError:
             return []
 

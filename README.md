@@ -161,6 +161,17 @@ perpindahan titik tapak × skala → lawan arah dari gerak berlawanan arah jalur
 terhadap frame. Hitungan harian dan grafik disimpan di `data/analytics/` tiap 30 detik (reset tiap pergantian hari).
 
 Perangkat keras: `TRAFFICSENSE_PROVIDER` = `auto` (bawaan: CUDA, lalu DirectML, lalu CPU) / `cpu` / `cuda` / `dml`.
+**RF-DETR (Roboflow):** ekspor ke ONNX di komputer berinternet: `pip install rfdetr`, lalu
+`from rfdetr import RFDETRBase; RFDETRBase().export()` (varian lain: `RFDETRNano`, `RFDETRSmall`, `RFDETRMedium`, `RFDETRLarge`). Unggah `inference_model.onnx` di Pengaturan > Model deteksi.
+Model DETR dikenali otomatis dari dua keluarannya (kotak dan logit kelas); tanpa NMS, praprosesnya resize biasa dengan normalisasi ImageNet. Hanya model COCO bawaan
+(mobil, motor, bus, truk) yang dipetakan; model hasil latih sendiri dengan kelas lain akan diberi peringatan. Bisa dijalankan lewat ONNX Runtime maupun OpenVINO.
+RF-DETR lebih akurat tetapi jauh lebih berat daripada YOLO nano; di CPU i5 generasi 6, coba varian Nano/Small dan turunkan *Frekuensi deteksi*.
+
+**OpenVINO (opsional, CPU/GPU Intel):** `pip install openvino`, lalu pilih *Mesin inferensi* = OpenVINO dan *Perangkat* = CPU atau GPU Intel di Pengaturan > Deteksi
+(atau `TRAFFICSENSE_BACKEND=openvino`, `TRAFFICSENSE_PROVIDER=cpu|gpu|auto`). OpenVINO membaca `.onnx` langsung, jadi model yang sama bisa dibandingkan. Untuk FP16/INT8:
+`yolo export model=yolov8n.pt format=openvino half=True` atau `int8=True data=coco8.yaml` (kalibrasi lebih baik dengan gambar dari kamera Anda), lalu unggah `.xml` dan `.bin`
+di folder hasil ekspor. Perangkat yang tak tersedia (mis. GPU) otomatis diganti CPU dan dicatat di hasil uji.
+
 Untuk GPU di Windows, ganti paket: `pip uninstall onnxruntime` lalu `pip install onnxruntime-directml` (GPU apa pun yang mendukung DirectX 12)
 atau `onnxruntime-gpu` (NVIDIA + CUDA). Status dan waktu inferensi tampil di bawah video ("Deteksi: x fps · y ms · CPU/DML/CUDA").
 
@@ -299,7 +310,7 @@ Tombol "Lihat klip" belum terhubung. Struktur tambahan: `services/{rtsp_url,came
 
 Atur model deteksi dan parameter tanpa menyunting environment:
 
-- **Model**: unggah `.onnx` (maks 400 MB), uji kecepatan di komputer ini, pakai, atau hapus. Berkas ada di `data/models/` (ubah dengan `TRAFFICSENSE_MODELS_DIR`).
+- **Model**: unggah model YOLO atau RF-DETR (`.onnx`) atau model OpenVINO (pilih `.xml` dan `.bin` sekaligus; maks 400 MB), uji kecepatan di komputer ini, pakai, atau hapus. Tombol uji bisa mencoba mesin (ONNX Runtime/OpenVINO) dan perangkat (CPU/GPU) sementara untuk membandingkan kecepatan tanpa mengubah pengaturan. Berkas ada di `data/models/` (ubah dengan `TRAFFICSENSE_MODELS_DIR`).
 - **Parameter**: perangkat (CPU/CUDA/DirectML), ukuran masukan, ambang skor, NMS, fps deteksi, pelacakan, kepadatan, serta transport/lebar/kualitas/fps tayangan. Tersimpan di `data/settings.json`; "Kembalikan ke bawaan" menghapusnya. Menyimpan memulai ulang semua kamera.
 - **Kamera**: mulai ulang, reset hitungan, lihat kinerja (fps, ms, perangkat).
 

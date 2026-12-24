@@ -170,7 +170,8 @@ class ActionsTests(unittest.TestCase):
         from apps.dashboard.tests.onnx_builder import build_constant_yolo_model
 
         data = build_constant_yolo_model()
-        info = admin_actions.upload_model("kecil.onnx", iter([data]))
+        name, info = admin_actions.upload_models([("kecil.onnx", iter([data]))])
+        self.assertEqual(name, "kecil.onnx")
         self.assertEqual(info["layout"].split()[0], "YOLOv8/v11")
         admin_actions.set_active_model("kecil.onnx")
         self.assertEqual(app_settings.get_store().overrides()["model"], "kecil.onnx")
@@ -183,8 +184,47 @@ class ActionsTests(unittest.TestCase):
         from apps.dashboard.detection.model_tools import ModelError
 
         with self.assertRaises(ModelError):
-            admin_actions.upload_model("rusak.onnx", iter([b"bukan model"]))
+            admin_actions.upload_models([("rusak.onnx", iter([b"bukan model"]))])
         self.assertEqual(app_settings.get_store().model_names(), [])
+
+    def test_unggah_ir_openvino_xml_dan_bin_sekaligus(self):
+        try:
+            import openvino as ov
+        except ImportError:
+            self.skipTest("openvino tidak terpasang")
+        import tempfile
+        from pathlib import Path
+
+        from apps.dashboard.detection.model_tools import ModelError
+        from apps.dashboard.tests.onnx_builder import build_constant_yolo_model
+
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "m.onnx"
+            src.write_bytes(build_constant_yolo_model())
+            ov.save_model(ov.convert_model(str(src)), str(Path(tmp) / "m.xml"))
+            xml, binary = (Path(tmp) / "m.xml").read_bytes(), (Path(tmp) / "m.bin").read_bytes()
+
+        # .xml saja ditolak dan tidak meninggalkan berkas
+        with self.assertRaises(ModelError):
+            admin_actions.upload_models([("m.xml", iter([xml]))])
+        self.assertEqual(app_settings.get_store().model_names(), [])
+        # keduanya sekaligus (urutan bebas)
+        name, info = admin_actions.upload_models([("m.xml", iter([xml])), ("m.bin", iter([binary]))])
+        self.assertEqual((name, info["backend"]), ("m.xml", "openvino"))
+        self.assertEqual(app_settings.get_store().model_names(), ["m.xml"])
+        # uji sementara dengan mesin lain tidak mengubah pengaturan
+        self.assertEqual(admin_actions.test_model("m.xml", "openvino", "cpu")["provider"], "OPENVINO-CPU")
+        self.assertEqual(app_settings.get_store().overrides(), {})
+        with self.assertRaises(ModelError):
+            admin_actions.test_model("m.xml", "tensorrt")
+        admin_actions.remove_model("m.xml")
+        self.assertEqual(app_settings.get_store().model_names(), [])
+
+    def test_unggah_dua_model_berbeda_ditolak(self):
+        from apps.dashboard.detection.model_tools import ModelError
+
+        with self.assertRaises(ModelError):
+            admin_actions.upload_models([("a.onnx", iter([b"x"])), ("b.onnx", iter([b"y"]))])
 
     def test_info_sistem(self):
         info = admin_actions.system_info()

@@ -69,3 +69,30 @@ def build_constant_yolo_model(*, boxes=((320.0, 320.0, 100.0, 60.0, 2, 0.9),), n
     )
     opset = _str(1, "") + _int(2, 13)
     return _int(1, 8) + _str(2, "tests") + _bytes(7, graph) + _bytes(8, opset)
+
+
+def build_constant_detr_model(*, boxes=((0.5, 0.5, 0.2, 0.1, 3, 0.9),), nc=91, q=300, size=560):
+    """ONNX bergaya RF-DETR: dua keluaran konstan, `dets` (1,Q,4) cx,cy,w,h ternormalisasi dan `labels` (1,Q,C) logit.
+
+    boxes: (cx, cy, w, h, id_kelas, skor) dengan skor dalam 0..1 (diubah ke logit).
+    """
+    dets = np.zeros((1, q, 4), dtype=np.float32)
+    labels = np.full((1, q, nc), -10.0, dtype=np.float32)
+    for i, (cx, cy, w, h, cls, score) in enumerate(boxes):
+        dets[0, i] = (cx, cy, w, h)
+        labels[0, i, cls] = float(np.log(score / (1 - score)))
+
+    def node(src, dst, nid):
+        return _bytes(1, _str(1, src) + _str(2, dst) + _str(3, nid) + _str(4, "Identity"))
+
+    graph = (
+        node("c_dets", "dets", "n0") + node("c_labels", "labels", "n1")
+        + _str(2, "tiny_detr")
+        + _bytes(5, _tensor("c_dets", dets.shape, 1, dets.tobytes()))
+        + _bytes(5, _tensor("c_labels", labels.shape, 1, labels.tobytes()))
+        + _bytes(11, _value_info("input", (1, 3, size, size)))
+        + _bytes(12, _value_info("dets", dets.shape))
+        + _bytes(12, _value_info("labels", labels.shape))
+    )
+    opset = _str(1, "") + _int(2, 13)
+    return _int(1, 8) + _str(2, "tests") + _bytes(7, graph) + _bytes(8, opset)

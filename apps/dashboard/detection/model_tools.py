@@ -1,4 +1,4 @@
-"""Pengelolaan berkas model ONNX: daftar, unggah, hapus, dan uji (bentuk keluaran + waktu inferensi)."""
+"""Pengelolaan berkas model (ONNX, atau OpenVINO IR .xml + .bin): daftar, unggah, hapus, dan uji (bentuk keluaran + waktu inferensi)."""
 import os
 import re
 import tempfile
@@ -8,10 +8,11 @@ from pathlib import Path
 
 import numpy as np
 
-from .detector import DetectorUnavailable, YoloOnnxDetector
+from .detector import DetectorUnavailable, load_detector
 
 MAX_MODEL_BYTES = 400 * 1024 * 1024
-NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.onnx$", re.IGNORECASE)
+NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}\.(onnx|xml|bin)$", re.IGNORECASE)
+MODEL_SUFFIXES = (".onnx", ".xml")  # .bin adalah pasangan .xml dan tidak dipilih sendiri
 COCO_CLASSES = 80
 
 
@@ -21,8 +22,21 @@ class ModelError(ValueError):
 
 def check_name(name):
     if not isinstance(name, str) or not NAME_RE.match(name) or ".." in name:
-        raise ModelError("Nama berkas hanya boleh huruf, angka, titik, minus, garis bawah, dan berakhiran .onnx.")
+        raise ModelError("Nama berkas hanya boleh huruf, angka, titik, minus, garis bawah, dan berakhiran .onnx, .xml, atau .bin.")
     return name
+
+
+def bin_of(path):
+    return Path(path).with_suffix(".bin")
+
+
+def is_model_file(path):
+    """.onnx, atau .xml yang punya pasangan .bin."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix == ".onnx":
+        return True
+    return suffix == ".xml" and bin_of(path).is_file()
 
 
 def list_models(models_dir):
@@ -30,9 +44,13 @@ def list_models(models_dir):
     items = []
     try:
         for path in sorted(models_dir.iterdir()):
-            if path.is_file() and path.suffix.lower() == ".onnx":
+            if path.is_file() and is_model_file(path):
                 stat = path.stat()
-                items.append({"name": path.name, "size_mb": round(stat.st_size / 1024 / 1024, 1), "mtime": stat.st_mtime})
+                size = stat.st_size + (bin_of(path).stat().st_size if path.suffix.lower() == ".xml" else 0)
+                items.append({
+                    "name": path.name, "size_mb": round(size / 1024 / 1024, 1), "mtime": stat.st_mtime,
+                    "kind": "OpenVINO" if path.suffix.lower() == ".xml" else "ONNX",
+                })
     except OSError:
         pass
     return items
@@ -52,17 +70,32 @@ def classify_output(shape):
     return "tidak dikenali", None
 
 
-def inspect_model(path, config, *, runs=3):
-    """Muat model sungguhan dan ukur kecepatannya pada frame kosong 1280x720. Lempar ModelError bila gagal."""
+def inspect_model(path, config, *, runs=3, backend=None, provider=None):
+    """Muat model sungguhan dan ukur kecepatannya pada frame kosong 1280x720. Lempar ModelError bila gagal.
+
+    `backend` dan `provider` menimpa pengaturan sementara, agar ONNX, OpenVINO, CPU, dan GPU bisa dibandingkan
+    tanpa menyimpan apa pun.
+    """
+    over = {"model_path": str(path)}
+    if backend:
+        over["backend"] = backend
+    if provider:
+        over["provider"] = provider
     try:
-        detector = YoloOnnxDetector(replace(config, model_path=str(path)))
+        detector = load_detector(replace(config, **over))
     except DetectorUnavailable as exc:
         raise ModelError(str(exc)) from exc
-    session = detector._session
-    out_shape = list(session.get_outputs()[0].shape)
-    layout, nc = classify_output(out_shape)
+    out_shape = list(detector.output_shape)
+    if detector.kind == "detr":
+        out_shape = [list(x) for x in detector.output_shapes]
+        logits = next(sh for sh in out_shape if sh[-1] != 4)
+        layout, nc = "RF-DETR/DETR (kotak + logit kelas)", logits[-1]
+        if not isinstance(nc, int):
+            raise ModelError(f"Jumlah kelas model DETR {logits} tidak tetap; ekspor ulang dengan bentuk statis.")
+    else:
+        layout, nc = classify_output(out_shape)
     if layout == "tidak dikenali":
-        raise ModelError(f"Format keluaran model {out_shape} tidak dikenali. Gunakan ekspor YOLOv8/v11/v26 (format=onnx).")
+        raise ModelError(f"Format keluaran model {out_shape} tidak dikenali. Gunakan ekspor YOLOv8/v11/v26 (format=onnx atau openvino).")
 
     frame = np.zeros((720, 1280, 3), dtype=np.uint8)
     try:
@@ -72,14 +105,18 @@ def inspect_model(path, config, *, runs=3):
             detector.detect(frame)
         ms = (time.perf_counter() - started) / runs * 1000
     except Exception as exc:  # noqa: BLE001
-        raise ModelError("Model dimuat tetapi gagal dijalankan. Pastikan ekspornya float32 dengan masukan gambar.") from exc
+        raise ModelError("Model dimuat tetapi gagal dijalankan. Pastikan masukannya gambar (1, 3, T, L) bertipe float.") from exc
 
-    warnings = []
-    if nc is not None and nc != COCO_CLASSES:
+    warnings = list(detector.notes)
+    if detector.kind == "detr":
+        if nc < 90:
+            warnings.append(f"Model DETR punya {nc} kelas; hanya model COCO (RF-DETR bawaan, 91 logit) yang dipetakan ke mobil/motor/bus/truk.")
+    elif nc is not None and nc != COCO_CLASSES:
         warnings.append(f"Model punya {nc} kelas; hanya model COCO ({COCO_CLASSES} kelas) yang dipetakan ke mobil/motor/bus/truk.")
     return {
         "layout": layout,
-        "input": list(session.get_inputs()[0].shape),
+        "input": list(detector.input_shape),
+        "backend": detector.backend,
         "output": out_shape,
         "provider": detector.provider.upper(),
         "ms": round(ms, 1),
@@ -119,10 +156,15 @@ def save_model(models_dir, name, chunks, *, max_bytes=MAX_MODEL_BYTES):
 
 def delete_model(models_dir, name, *, active_name=""):
     check_name(name)
-    if name == active_name:
+    if name == active_name or (name.lower().endswith(".bin") and active_name == Path(name).with_suffix(".xml").name):
         raise ModelError("Model ini sedang dipakai. Pilih model lain dulu.")
     path = Path(models_dir) / name
     try:
         path.unlink()
     except FileNotFoundError as exc:
         raise ModelError("Model tidak ditemukan.") from exc
+    if path.suffix.lower() == ".xml":
+        try:
+            bin_of(path).unlink()
+        except OSError:
+            pass

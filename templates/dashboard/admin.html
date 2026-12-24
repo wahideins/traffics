@@ -48,13 +48,24 @@
 
   <section class="card admin-card" id="model" data-panel data-title="Model deteksi">
     <div class="card__head"><div><h2 class="card__title">Model deteksi</h2>
-      <p class="card__subtitle">Unggah berkas YOLO .onnx, uji kecepatannya di komputer ini, lalu pakai.</p></div></div>
+      <p class="card__subtitle">Unggah model YOLO atau RF-DETR (.onnx, atau OpenVINO .xml + .bin, termasuk INT8; jenisnya dikenali otomatis), uji kecepatannya di komputer ini, lalu pakai.</p></div></div>
+    <div class="admin-testbar">
+      <label class="form-field"><span class="form-field__label">Uji dengan mesin</span>
+        <select class="input" data-test-backend>
+          <option value="">Sesuai pengaturan</option><option value="onnxruntime">ONNX Runtime</option><option value="openvino">OpenVINO</option>
+        </select></label>
+      <label class="form-field"><span class="form-field__label">Uji pada perangkat</span>
+        <select class="input" data-test-device>
+          <option value="">Sesuai pengaturan</option><option value="cpu">CPU</option><option value="gpu">GPU Intel (OpenVINO)</option><option value="cuda">GPU NVIDIA (CUDA)</option><option value="dml">GPU DirectML</option>
+        </select></label>
+      <p class="admin-sub">Hanya mencoba sementara untuk membandingkan kecepatan; tidak mengubah pengaturan. Pasang pengaturan tetap di bagian Deteksi.</p>
+    </div>
     <table class="data-table admin-table">
       <thead><tr><th>Berkas</th><th>Ukuran</th><th>Status</th><th>Aksi</th></tr></thead>
       <tbody data-models>
       {% for m in models %}
         <tr data-model="{{ m.name }}">
-          <td><code>{{ m.name }}</code></td>
+          <td><code>{{ m.name }}</code> <span class="badge">{{ m.kind }}</span></td>
           <td>{{ m.size_mb }} MB</td>
           <td>{% if m.active %}<span class="badge badge--lancar">dipakai</span>{% else %}–{% endif %}</td>
           <td class="admin-actions">
@@ -72,7 +83,7 @@
       </tbody>
     </table>
     <form class="admin-upload" data-upload action="{% url 'dashboard:admin_model_upload' %}">
-      <input class="input" type="file" name="file" accept=".onnx" required>
+      <input class="input" type="file" name="file" accept=".onnx,.xml,.bin" multiple required>
       <button class="btn btn--primary" type="submit">Unggah &amp; periksa</button>
     </form>
   </section>

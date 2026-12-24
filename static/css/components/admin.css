@@ -86,3 +86,6 @@ a.btn { text-decoration: none; }
 .admin-drawer__head .btn--sq { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
 .admin-table td { overflow-wrap: anywhere; }
 .admin-table .admin-actions { min-width: 0; }
+
+.admin-testbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: end; margin-bottom: 14px; }
+.admin-testbar .admin-sub { grid-column: 1 / -1; margin: 0; }
