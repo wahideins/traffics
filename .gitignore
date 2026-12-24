@@ -6,3 +6,5 @@ staticfiles/
 .env
 .DS_Store
 data/
+*.onnx
+*.pt
