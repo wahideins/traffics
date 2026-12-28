@@ -75,12 +75,16 @@ def letterbox(frame, size):
     return canvas, scale, pad_x, pad_y
 
 
-def decode_output(output, *, conf, nms_iou, scale, pad_x, pad_y, frame_w, frame_h) -> List[Detection]:
+def decode_output(output, *, conf, nms_iou, scale, pad_x, pad_y, frame_w, frame_h, protos=None, input_size=None) -> List[Detection]:
     """Terjemahkan keluaran mentah YOLO menjadi Detection pada koordinat frame asli.
 
     Mendukung dua tata letak:
       * (1, 4+nc, N) atau (1, N, 4+nc)  — YOLOv8/v11 (cx, cy, w, h, skor per kelas)
       * (1, N, 6)                        — end-to-end/NMS-bawaan (x1, y1, x2, y2, skor, kelas)
+
+    Model segmentasi (YOLOv8/v11-seg) menambah `nm` kanal koefisien mask setelah skor kelas, bentuk
+    (1, 4+nc+nm, N), dan keluaran kedua `protos` (1, nm, mh, mw). Bila `protos` diberikan, tiap Detection
+    mendapat `polygon` dan `mask_area`; `input_size` = (lebar, tinggi) masukan model.
     """
     out = np.asarray(output)
     if out.ndim == 3:
@@ -88,7 +92,14 @@ def decode_output(output, *, conf, nms_iou, scale, pad_x, pad_y, frame_w, frame_
     if out.ndim != 2:
         raise ValueError(f"Bentuk keluaran model tidak dikenal: {np.asarray(output).shape}")
 
-    if out.shape[1] == 6 and out.shape[0] != 6:  # end-to-end
+    coefs = None
+    nm = 0
+    if protos is not None:
+        protos = np.asarray(protos, dtype=np.float32)
+        protos = protos[0] if protos.ndim == 4 else protos
+        nm = protos.shape[0]
+
+    if nm == 0 and out.shape[1] == 6 and out.shape[0] != 6:  # end-to-end
         boxes = out[:, :4].astype(np.float32)
         scores = out[:, 4].astype(np.float32)
         class_ids = out[:, 5].astype(int)
@@ -99,19 +110,22 @@ def decode_output(output, *, conf, nms_iou, scale, pad_x, pad_y, frame_w, frame_
     else:
         if out.shape[0] < out.shape[1]:  # (4+nc, N) -> (N, 4+nc); N model nyata >= ratusan
             out = out.T
-        if out.shape[1] < 5:
+        if out.shape[1] < 5 + nm:
             raise ValueError("Keluaran model tidak memuat skor kelas.")
-        cls_scores = out[:, 4:]
+        cls_scores = out[:, 4 : out.shape[1] - nm]
+        coefs = out[:, out.shape[1] - nm :] if nm else None
         class_ids = cls_scores.argmax(axis=1)
         scores = cls_scores[np.arange(len(out)), class_ids]
         keep_idx = scores >= conf
         out, scores, class_ids = out[keep_idx], scores[keep_idx], class_ids[keep_idx]
+        coefs = coefs[keep_idx] if coefs is not None else None
         cx, cy, w, h = out[:, 0], out[:, 1], out[:, 2], out[:, 3]
         xyxy = np.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], axis=1)
         already_nms = False
 
     wanted = np.isin(class_ids, list(COCO_TO_CLASS))
     xyxy, scores, class_ids = xyxy[wanted], scores[wanted], class_ids[wanted]
+    coefs = coefs[wanted] if coefs is not None else None
     if len(xyxy) == 0:
         return []
 
@@ -122,7 +136,9 @@ def decode_output(output, *, conf, nms_iou, scale, pad_x, pad_y, frame_w, frame_
             keep.extend(idx[nms(xyxy[idx], scores[idx], nms_iou)])
         keep = sorted(keep, key=lambda i: -scores[i])
         xyxy, scores, class_ids = xyxy[keep], scores[keep], class_ids[keep]
+        coefs = coefs[keep] if coefs is not None else None
 
+    letterbox_boxes = xyxy.copy()  # koordinat masukan model, dipakai memotong mask
     # Kembalikan dari koordinat letterbox ke koordinat frame asli.
     xyxy = xyxy.copy()
     xyxy[:, [0, 2]] = (xyxy[:, [0, 2]] - pad_x) / scale
@@ -130,11 +146,78 @@ def decode_output(output, *, conf, nms_iou, scale, pad_x, pad_y, frame_w, frame_
     xyxy[:, [0, 2]] = np.clip(xyxy[:, [0, 2]], 0, frame_w)
     xyxy[:, [1, 3]] = np.clip(xyxy[:, [1, 3]], 0, frame_h)
 
-    return [
-        Detection(tuple(float(v) for v in box), float(score), COCO_TO_CLASS[int(cid)])
-        for box, score, cid in zip(xyxy, scores, class_ids)
-        if box[2] - box[0] > 1 and box[3] - box[1] > 1
-    ]
+    polygons = [None] * len(xyxy)
+    if coefs is not None and input_size is not None:
+        polygons = mask_polygons(coefs, protos, letterbox_boxes, input_size, scale=scale, pad_x=pad_x, pad_y=pad_y,
+                                 frame_w=frame_w, frame_h=frame_h)
+
+    result = []
+    for box, score, cid, poly in zip(xyxy, scores, class_ids, polygons):
+        if box[2] - box[0] <= 1 or box[3] - box[1] <= 1:
+            continue
+        area = polygon_area(poly) if poly else None
+        result.append(Detection(tuple(float(v) for v in box), float(score), COCO_TO_CLASS[int(cid)], poly, area))
+    return result
+
+
+def polygon_area(points):
+    """Luas poligon (rumus tali sepatu)."""
+    pts = np.asarray(points, dtype=np.float64)
+    if len(pts) < 3:
+        return 0.0
+    x, y = pts[:, 0], pts[:, 1]
+    return float(abs(np.dot(x, np.roll(y, -1)) - np.dot(y, np.roll(x, -1))) / 2.0)
+
+
+def mask_polygons(coefs, protos, boxes, input_size, *, scale, pad_x, pad_y, frame_w, frame_h, threshold=0.5, max_points=48):
+    """Ubah koefisien mask + prototipe menjadi kontur terbesar per objek pada koordinat frame asli.
+
+    mask = sigmoid(koefisien @ prototipe), dipotong ke kotak objek (koordinat masukan model), dibinerkan,
+    lalu konturnya disederhanakan. Dikerjakan pada resolusi prototipe (biasanya 1/4 masukan) agar murah.
+    Objek tanpa kontur sah bernilai None.
+    """
+    import cv2
+
+    nm, mh, mw = protos.shape
+    in_w, in_h = input_size
+    sx, sy = mw / float(in_w), mh / float(in_h)  # masukan model -> prototipe
+    flat = protos.reshape(nm, -1)
+    masks = 1.0 / (1.0 + np.exp(-np.clip(np.asarray(coefs, dtype=np.float32) @ flat, -30, 30)))
+    masks = masks.reshape(-1, mh, mw)
+    result = []
+    for mask, box in zip(masks, boxes):
+        x1, y1 = max(0, int(np.floor(box[0] * sx))), max(0, int(np.floor(box[1] * sy)))
+        x2, y2 = min(mw, int(np.ceil(box[2] * sx))), min(mh, int(np.ceil(box[3] * sy)))
+        if x2 - x1 < 1 or y2 - y1 < 1:
+            result.append(None)
+            continue
+        binary = np.zeros((mh, mw), dtype=np.uint8)
+        binary[y1:y2, x1:x2] = (mask[y1:y2, x1:x2] > threshold).astype(np.uint8)
+        contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        if not contours:
+            result.append(None)
+            continue
+        contour = max(contours, key=cv2.contourArea)
+        eps = 0.01 * cv2.arcLength(contour, True)
+        approx = cv2.approxPolyDP(contour, max(eps, 0.5), True)
+        while len(approx) > max_points:
+            eps *= 1.5
+            approx = cv2.approxPolyDP(contour, eps, True)
+        pts = approx.reshape(-1, 2).astype(np.float32)
+        if len(pts) < 3:
+            result.append(None)
+            continue
+        # prototipe -> masukan model -> frame asli (sisi kanan/bawah piksel ikut: +0,5 piksel tengah)
+        fx = np.clip(((pts[:, 0] + 0.5) / sx - pad_x) / scale, 0, frame_w)
+        fy = np.clip(((pts[:, 1] + 0.5) / sy - pad_y) / scale, 0, frame_h)
+        result.append(tuple((float(a), float(b)) for a, b in zip(fx, fy)))
+    return result
+
+
+def is_seg_outputs(shapes):
+    """Model segmentasi YOLO: satu keluaran 3D (1, 4+nc+nm, N) dan satu prototipe 4D (1, nm, mh, mw)."""
+    dims = [[d if isinstance(d, int) else None for d in shape] for shape in shapes]
+    return len(dims) >= 2 and any(len(d) == 4 for d in dims) and any(len(d) == 3 for d in dims)
 
 
 def is_detr_outputs(shapes):
@@ -180,7 +263,7 @@ class _YoloDetector:
     provider = "cpu"
     backend = ""
     notes = ()
-    kind = "yolo"  # "yolo" atau "detr" (RF-DETR), dikenali dari bentuk keluaran
+    kind = "yolo"  # "yolo", "yolo-seg" (dengan mask), atau "detr" (RF-DETR), dikenali dari bentuk keluaran
     output_shape = ()
     output_shapes = ()
 
@@ -189,8 +272,13 @@ class _YoloDetector:
 
     def _set_outputs(self, shapes):
         self.output_shapes = [list(s) for s in shapes]
-        self.kind = "detr" if is_detr_outputs(self.output_shapes) else "yolo"
+        if is_seg_outputs(self.output_shapes):
+            self.kind = "yolo-seg"
+        else:
+            self.kind = "detr" if is_detr_outputs(self.output_shapes) else "yolo"
         self.output_shape = self.output_shapes[0] if self.output_shapes else []
+        if self.kind == "yolo-seg":
+            self.output_shape = next(sh for sh in self.output_shapes if len(sh) == 3)
 
     def _set_size(self, shape, config):
         h = shape[2] if len(shape) > 2 and isinstance(shape[2], int) else config.imgsz
@@ -209,8 +297,14 @@ class _YoloDetector:
         image, scale, pad_x, pad_y = letterbox(frame, self._size)
         blob = image[:, :, ::-1].transpose(2, 0, 1).astype(np.float32) / 255.0  # BGR->RGB, NCHW
         outputs = self._infer(np.ascontiguousarray(blob[None]))
+        protos = None
+        if self.kind == "yolo-seg":  # keluaran 4D = prototipe mask, keluaran 3D = deteksi + koefisien
+            protos = next(o for o in outputs if np.asarray(o).ndim == 4)
+            outputs = [next(o for o in outputs if np.asarray(o).ndim == 3)]
         return decode_output(
             outputs[0],
+            protos=protos,
+            input_size=self._size,
             conf=min(self._config.conf, self._config.low_conf),  # deteksi skor rendah dipakai ByteTrack
             nms_iou=self._config.nms_iou,
             scale=scale,

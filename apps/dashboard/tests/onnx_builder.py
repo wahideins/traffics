@@ -96,3 +96,37 @@ def build_constant_detr_model(*, boxes=((0.5, 0.5, 0.2, 0.1, 3, 0.9),), nc=91, q
     )
     opset = _str(1, "") + _int(2, 13)
     return _int(1, 8) + _str(2, "tests") + _bytes(7, graph) + _bytes(8, opset)
+
+
+def build_constant_seg_model(*, det=(320, 320, 200, 100, 2, 0.9), mask_rect=(220, 270, 420, 370), nc=80, nm=32, n=400, size=640, proto=160):
+    """ONNX bergaya YOLOv8-seg: `output0` (1, 4+nc+nm, N) dan `output1` protos (1, nm, P, P), keduanya konstan.
+
+    det: (cx, cy, w, h, id_kelas, skor) pada koordinat masukan model. mask_rect: (x1, y1, x2, y2) bagian
+    yang bernilai mask (koordinat masukan model); prototipe 0 bernilai +10 di dalamnya dan -10 di luar,
+    dan koefisien objek hanya memilih prototipe 0.
+    """
+    out0 = np.zeros((1, 4 + nc + nm, n), dtype=np.float32)
+    cx, cy, w, h, cls, score = det
+    out0[0, 0:4, 0] = (cx, cy, w, h)
+    out0[0, 4 + cls, 0] = score
+    out0[0, 4 + nc, 0] = 1.0  # koefisien prototipe 0
+    protos = np.zeros((1, nm, proto, proto), dtype=np.float32)
+    protos[0, 0] = -10.0
+    k = proto / float(size)
+    x1, y1, x2, y2 = mask_rect
+    protos[0, 0, int(y1 * k):int(y2 * k), int(x1 * k):int(x2 * k)] = 10.0
+
+    def node(src, dst, nid):
+        return _bytes(1, _str(1, src) + _str(2, dst) + _str(3, nid) + _str(4, "Identity"))
+
+    graph = (
+        node("c0", "output0", "n0") + node("c1", "output1", "n1")
+        + _str(2, "tiny_seg")
+        + _bytes(5, _tensor("c0", out0.shape, 1, out0.tobytes()))
+        + _bytes(5, _tensor("c1", protos.shape, 1, protos.tobytes()))
+        + _bytes(11, _value_info("images", (1, 3, size, size)))
+        + _bytes(12, _value_info("output0", out0.shape))
+        + _bytes(12, _value_info("output1", protos.shape))
+    )
+    opset = _str(1, "") + _int(2, 13)
+    return _int(1, 8) + _str(2, "tests") + _bytes(7, graph) + _bytes(8, opset)

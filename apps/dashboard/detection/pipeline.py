@@ -126,6 +126,8 @@ class DetectionPipeline:
             p1 = (int(line[1][0] * sx), int(line[1][1] * sy))
             cv2.line(frame, p0, p1, (255, 255, 255), thick, cv2.LINE_AA)
 
+        if getattr(self._config, "mask_overlay", 1):
+            self._draw_masks(frame, cv2, boxes, sx, sy, thick)
         for obj in boxes:
             x1, y1, x2, y2 = (int(obj["box"][0] * sx), int(obj["box"][1] * sy), int(obj["box"][2] * sx), int(obj["box"][3] * sy))
             color = ALERT_COLOR if obj["wrong"] else SPEED_COLOR if obj["speeding"] else BOX_COLORS.get(obj["cls"], (200, 200, 200))
@@ -140,6 +142,19 @@ class DetectionPipeline:
             (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, font, 1)
             cv2.rectangle(frame, (x1, max(0, y1 - th - 6)), (x1 + tw + 6, y1), color, -1)
             cv2.putText(frame, label, (x1 + 3, max(th, y1 - 4)), cv2.FONT_HERSHEY_SIMPLEX, font, (255, 255, 255), 1, cv2.LINE_AA)
+
+    def _draw_masks(self, frame, cv2, objects, sx, sy, thick):
+        """Isi mask segmentasi kendaraan secara tembus pandang lalu gambar kontur (hanya untuk model -seg)."""
+        shapes = [(o, np.array([[int(x * sx), int(y * sy)] for x, y in o["polygon"]], dtype=np.int32))
+                  for o in objects if o.get("polygon") and len(o["polygon"]) >= 3]
+        if not shapes:
+            return
+        layer = frame.copy()
+        for obj, poly in shapes:
+            cv2.fillPoly(layer, [poly], BOX_COLORS.get(obj["cls"], (200, 200, 200)))
+        cv2.addWeighted(layer, 0.4, frame, 0.6, 0, frame)
+        for obj, poly in shapes:
+            cv2.polylines(frame, [poly], True, BOX_COLORS.get(obj["cls"], (200, 200, 200)), thick, cv2.LINE_AA)
 
     def _draw_zones(self, frame, cv2, thick, font):
         """Isi poligon zona secara tembus pandang, garis tepi, dan nama zona."""
@@ -225,9 +240,7 @@ class DetectionPipeline:
         x0, y0 = int(roi[0][0] * w), int(roi[0][1] * h)
         x1, y1 = max(x0 + 1, int(roi[1][0] * w)), max(y0 + 1, int(roi[1][1] * h))
         found = detector.detect(frame[y0:y1, x0:x1])
-        shifted = [
-            Detection((d.box[0] + x0, d.box[1] + y0, d.box[2] + x0, d.box[3] + y0), d.score, d.cls) for d in found
-        ]
+        shifted = [d.shifted(x0, y0) for d in found]
         return shifted, float((x1 - x0) * (y1 - y0))
 
     def _detect_in_zones(self, detector, frame, cal):
@@ -255,10 +268,11 @@ class DetectionPipeline:
         found = detector.detect(crop)
         kept = []
         for d in found:
-            box = (d.box[0] + x0, d.box[1] + y0, d.box[2] + x0, d.box[3] + y0)
+            moved = d.shifted(x0, y0)
+            box = moved.box
             gx, gy = (box[0] + box[2]) / 2 / w, box[3] / h
             if any(z.contains(gx, gy) for z in cal.zones):
-                kept.append(Detection(box, d.score, d.cls))
+                kept.append(moved)
         return kept, max(self._zone_area, 1.0)
 
     # --- penyimpanan keadaan -----------------------------------------------

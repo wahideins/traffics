@@ -56,6 +56,12 @@ FIELDS = (
           "Auto memilih sendiri. CPU selalu ada. GPU Intel hanya untuk OpenVINO. CUDA dan DirectML hanya untuk ONNX Runtime. Perangkat yang tidak tersedia diganti CPU.",
           choices=(("auto", "Otomatis"), ("cpu", "CPU"), ("gpu", "GPU Intel (OpenVINO)"), ("cuda", "GPU NVIDIA (CUDA)"), ("dml", "GPU DirectML (Windows)")),
           env="TRAFFICSENSE_PROVIDER"),
+    Field("mask_overlay", "detection", "detection", "Gambar mask segmentasi", "choice",
+          "Hanya untuk model -seg (YOLOv8/v11-seg): kendaraan diwarnai mengikuti bentuknya, bukan sekadar kotak.",
+          choices=((1, "Ya"), (0, "Tidak")), env="TRAFFICSENSE_MASK_OVERLAY"),
+    Field("mask_area", "detection", "tracking", "Kepadatan dari luas mask", "choice",
+          "Hanya untuk model -seg: kepadatan dihitung dari luas bentuk kendaraan, bukan luas kotak. Luas mask sekitar 60-70% luas kotak, jadi \"Luas kendaraan saat dianggap penuh\" perlu diturunkan setara.",
+          choices=((0, "Tidak (luas kotak)"), (1, "Ya (luas mask)")), env="TRAFFICSENSE_MASK_AREA"),
     Field("imgsz", "detection", "detection", "Ukuran masukan model", "choice",
           "Dipakai bila model berukuran dinamis. Lebih besar = kendaraan kecil lebih terdeteksi, tetapi lebih lambat.",
           choices=tuple((n, f"{n} px") for n in (320, 416, 480, 640, 800, 960, 1280)), env="TRAFFICSENSE_DETECT_IMGSZ"),
@@ -86,12 +92,40 @@ FIELDS = (
     Field("max_width", "stream", "stream", "Lebar maksimum tayangan", "int",
           "Frame yang lebih lebar diperkecil sebelum dikirim ke browser. Tidak memengaruhi deteksi.",
           minimum=320, maximum=3840, unit="px", env="TRAFFICSENSE_STREAM_MAX_WIDTH"),
+    Field("max_height", "stream", "stream", "Tinggi maksimum tayangan", "int",
+          "Batas tinggi tayangan ke browser, rasio gambar tetap. 0 = tanpa batas tinggi.",
+          minimum=0, maximum=2160, unit="px", env="TRAFFICSENSE_STREAM_MAX_HEIGHT"),
+    Field("min_width", "stream", "stream", "Lebar minimum tayangan", "int",
+          "Frame yang lebih sempit diperbesar sampai lebar ini agar tidak terlalu kecil di layar besar (tidak menambah detail). 0 = mati. Batas maksimum menang bila bertentangan.",
+          minimum=0, maximum=3840, unit="px", env="TRAFFICSENSE_STREAM_MIN_WIDTH"),
     Field("jpeg_quality", "stream", "stream", "Kualitas JPEG", "int",
           "Lebih tinggi = lebih tajam, tetapi memakai lebih banyak bandwidth.",
           minimum=30, maximum=95, env="TRAFFICSENSE_STREAM_JPEG_QUALITY"),
     Field("max_fps", "stream", "stream", "Batas fps tayangan", "float",
           "Batas kirim ke browser. Pembacaan dari kamera tetap penuh.",
           minimum=1.0, maximum=30.0, unit="fps", env="TRAFFICSENSE_STREAM_MAX_FPS"),
+    Field("read_fps", "stream", "stream", "Batas fps pemrosesan", "float",
+          "Frame yang lebih rapat dari batas ini dibuang sebelum deteksi, rekaman, dan tayangan. Berguna untuk kamera 25-30 fps di komputer lemah. 0 = semua frame. Kecepatan kendaraan memakai waktu nyata, jadi tetap akurat; isi 8 fps atau lebih agar pelacakan tidak putus.",
+          minimum=0.0, maximum=60.0, unit="fps", env="TRAFFICSENSE_STREAM_READ_FPS"),
+    Field("source_fps", "stream", "stream", "Batas fps di sumber (ZoneMinder)", "float",
+          "Untuk URL nph-zms, server diminta mengirim paling banyak sekian fps (parameter maxfps) sehingga jaringan dan CPU lebih ringan. 0 = mati. Tidak berlaku untuk RTSP dan M3U8.",
+          minimum=0.0, maximum=60.0, unit="fps", env="TRAFFICSENSE_STREAM_SOURCE_FPS"),
+    Field("min_source_width", "stream", "stream", "Resolusi minimum kamera (peringatan)", "int",
+          "Bila kamera mengirim gambar lebih sempit dari ini, dashboard menampilkan peringatan (tidak menolak stream). Mis. 1280 untuk memastikan memakai stream utama. 0 = mati.",
+          minimum=0, maximum=3840, unit="px", env="TRAFFICSENSE_STREAM_MIN_SOURCE_WIDTH"),
+    Field("open_timeout_ms", "stream", "stream", "Batas waktu menyambung", "float",
+          "Menunggu kamera menjawab sebelum dianggap gagal.", minimum=1000.0, maximum=60000.0, unit="detik", scale=0.001,
+          env="TRAFFICSENSE_STREAM_OPEN_TIMEOUT_MS"),
+    Field("read_timeout_ms", "stream", "stream", "Batas waktu membaca frame", "float",
+          "Bila tak ada frame selama ini, koneksi dianggap putus lalu disambung ulang.", minimum=1000.0, maximum=60000.0, unit="detik", scale=0.001,
+          env="TRAFFICSENSE_STREAM_READ_TIMEOUT_MS"),
+    Field("retry_min", "stream", "stream", "Jeda awal sambung ulang", "float",
+          "Jeda sebelum percobaan pertama setelah putus.", minimum=0.5, maximum=60.0, unit="detik", env="TRAFFICSENSE_STREAM_RETRY_MIN"),
+    Field("retry_max", "stream", "stream", "Jeda terlama sambung ulang", "float",
+          "Jeda bertambah dua kali lipat tiap gagal sampai batas ini.", minimum=2.0, maximum=600.0, unit="detik", env="TRAFFICSENSE_STREAM_RETRY_MAX"),
+    Field("idle_stop_seconds", "stream", "stream", "Hentikan pembaca bila tak ditonton", "float",
+          "Pembaca kamera yang tak punya penonton dan tak dipakai deteksi dihentikan setelah selama ini untuk menghemat CPU.", minimum=5.0, maximum=3600.0, unit="detik",
+          env="TRAFFICSENSE_STREAM_IDLE_STOP"),
 )
 FIELDS += (
     Field("record", "recording", "recording", "Perekaman", "choice",
@@ -229,7 +263,21 @@ class SettingsStore:
                 values[key] = int(round(number)) if field.kind == "int" else round(number, 6)
             except ValueError as exc:
                 errors[key] = str(exc) if any(w in str(exc) for w in ("antara", "Pilihan", "Model", "bulat")) else "Isi dengan angka."
+        self._check_pairs(values, errors)
         return values, errors
+
+    def _check_pairs(self, values, errors):
+        """Pasangan nilai yang harus konsisten (mis. minimum tak boleh melebihi maksimum)."""
+        stream = {k: v for k, v in values.items() if k in BY_KEY and BY_KEY[k].target == "stream"}
+        if not stream:
+            return
+        eff = replace(self.stream_config(), **stream)
+        if "min_width" in stream and eff.min_width and eff.min_width > eff.max_width:
+            errors["min_width"] = f"Tidak boleh melebihi lebar maksimum ({eff.max_width} px)."
+        if "max_width" in stream and eff.min_width > eff.max_width and "min_width" not in errors:
+            errors["max_width"] = f"Tidak boleh di bawah lebar minimum ({eff.min_width} px)."
+        if ("retry_min" in stream or "retry_max" in stream) and eff.retry_min > eff.retry_max:
+            errors["retry_min" if "retry_min" in stream else "retry_max"] = "Jeda awal tidak boleh lebih besar dari jeda terlama."
 
     # --- konfigurasi efektif ---------------------------------------------
     def detection_config(self) -> DetectionConfig:

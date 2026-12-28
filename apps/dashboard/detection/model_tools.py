@@ -92,6 +92,16 @@ def inspect_model(path, config, *, runs=3, backend=None, provider=None):
         layout, nc = "RF-DETR/DETR (kotak + logit kelas)", logits[-1]
         if not isinstance(nc, int):
             raise ModelError(f"Jumlah kelas model DETR {logits} tidak tetap; ekspor ulang dengan bentuk statis.")
+    elif detector.kind == "yolo-seg":
+        out_shape = [list(x) for x in detector.output_shapes]
+        protos = next(sh for sh in out_shape if len(sh) == 4)
+        main = classify_output(list(detector.output_shape))
+        nm = protos[1]
+        if not isinstance(nm, int) or main[1] is None:
+            raise ModelError(f"Keluaran segmentasi {out_shape} tidak dikenali; ekspor ulang YOLOv8/v11-seg dengan bentuk statis.")
+        layout, nc = f"YOLO-seg (kotak + {nm} koefisien mask + prototipe)", main[1] - nm
+        if nc <= 0:
+            raise ModelError(f"Keluaran segmentasi {out_shape} tidak dikenali.")
     else:
         layout, nc = classify_output(out_shape)
     if layout == "tidak dikenali":

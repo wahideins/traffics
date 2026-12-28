@@ -69,6 +69,7 @@ class DetectionManager:
                     track_high_conf=self._config.conf,
                     track_low_conf=self._config.low_conf,
                     full_occupancy=self._config.full_occupancy,
+                    mask_area=bool(self._config.mask_area),
                 )
                 pipeline = self._pipeline_factory(camera.id, analyzer, self._detector_factory, self._config,
                                                   state=self._state_slot(camera.id))

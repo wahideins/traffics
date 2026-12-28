@@ -230,6 +230,7 @@ class ByteTracker:
         mean, cov, _ = self._kf[track.id]
         self._kf[track.id] = (*_Kalman.update(mean, cov, det.box), t)
         track.box = det.box
+        track.polygon, track.mask_area = det.polygon, det.mask_area
         track.hits += 1
         track.missed = 0
         track.t = t
@@ -239,7 +240,7 @@ class ByteTracker:
         track.points.append((t, *track.ground))
 
     def _spawn(self, det: Detection, t: float):
-        track = Track(id=self._next_id, cls=det.cls, box=det.box, t=t)
+        track = Track(id=self._next_id, cls=det.cls, box=det.box, t=t, polygon=det.polygon, mask_area=det.mask_area)
         track.votes[det.cls] = 1
         track.points.append((t, *track.ground))
         mean, cov = _Kalman.initiate(det.box)

@@ -173,7 +173,7 @@ def _stream_view(camera):
     return {
         "state": state,
         "label": _STREAM_LABELS.get(state, state.upper()),
-        "message": status.message if status and state != "live" else "",
+        "message": (status.message if state != "live" else status.warning) if status else "",
         "resolution": f"{status.width}×{status.height}" if status and status.width else "",
         "fps": f"{status.fps:.0f}" if status and status.fps else "",
     }

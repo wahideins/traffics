@@ -22,6 +22,7 @@ class StreamStatus:
     fps: float = 0.0
     frames: int = 0
     retry_in: float = 0.0
+    warning: str = ""  # peringatan saat tetap tersambung (mis. resolusi kamera terlalu kecil)
     fatal: bool = False  # True: tidak akan dicoba ulang (mis. OpenCV tidak terpasang)
 
 
@@ -244,6 +245,8 @@ class RtspReader:
     def _read_loop(self, capture):
         cfg = self._config
         min_interval = 1.0 / cfg.max_fps if cfg.max_fps > 0 else 0.0
+        read_interval = 1.0 / cfg.read_fps if cfg.read_fps > 0 else 0.0
+        last_read = 0.0
         got_frame = False
         last_emit = 0.0
         fps = 0.0
@@ -273,7 +276,16 @@ class RtspReader:
             if not got_frame:
                 got_frame = True
                 height, width = frame.shape[:2]
-                self._set_status(state=LIVE, message="", width=width, height=height)
+                warning = ""
+                if cfg.min_source_width and width < cfg.min_source_width:
+                    warning = (f"Resolusi kamera {width}×{height} di bawah minimum {cfg.min_source_width} px; "
+                               "deteksi kendaraan kecil bisa kurang akurat. Coba stream utama (bukan substream).")
+                self._set_status(state=LIVE, message="", width=width, height=height, warning=warning)
+
+            # Batas fps pemrosesan: frame yang terlalu rapat tetap dibaca (agar buffer tak menumpuk) tetapi dibuang.
+            if read_interval and now - last_read < read_interval:
+                continue
+            last_read = now
 
             if self._on_frame is not None:
                 try:
@@ -286,7 +298,7 @@ class RtspReader:
                 clean = None
                 if self._annotate is not None and time.monotonic() < self._clean_until:
                     try:
-                        clean = encode_jpeg(frame, cfg.jpeg_quality, cfg.max_width)
+                        clean = encode_jpeg(frame, cfg.jpeg_quality, cfg.max_width, cfg.max_height, cfg.min_width)
                     except CaptureUnavailable:
                         clean = None
                 if self._annotate is not None:
@@ -295,7 +307,7 @@ class RtspReader:
                     except Exception:  # noqa: BLE001
                         LOG.exception("Kamera %s: annotate gagal", self.code)
                 try:
-                    jpeg = encode_jpeg(frame, cfg.jpeg_quality, cfg.max_width)
+                    jpeg = encode_jpeg(frame, cfg.jpeg_quality, cfg.max_width, cfg.max_height, cfg.min_width)
                 except CaptureUnavailable as exc:
                     self._set_status(state=ERROR, message=str(exc), fatal=True)
                     self._stopping = True

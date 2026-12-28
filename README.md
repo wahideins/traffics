@@ -124,6 +124,8 @@ python tools/fake_rtsp_server.py --user cctv --password rahasia   # rtsp://127.0
 
 Variabel lingkungan opsional: `TRAFFICSENSE_RTSP_TRANSPORT` (tcp/udp), `TRAFFICSENSE_STREAM_MAX_WIDTH`,
 `TRAFFICSENSE_STREAM_JPEG_QUALITY`, `TRAFFICSENSE_STREAM_MAX_FPS`.
+Semuanya (plus lebar/tinggi maksimum dan lebar minimum tayangan, lebar minimum sumber, batas fps baca dan fps sumber ZoneMinder,
+batas waktu buka/baca, jeda sambung ulang, dan henti saat tak ditonton) juga bisa diatur di Pengaturan > Aliran video. Berlaku untuk semua kamera.
 
 Struktur tambahan deteksi: `detection/` (detector, bytetrack, calibration, analyzer, pipeline, manager), `runtime.py` (menyalakan stream + deteksi), `services/live_analytics.py` (angka → template).
 
@@ -165,6 +167,11 @@ Perangkat keras: `TRAFFICSENSE_PROVIDER` = `auto` (bawaan: CUDA, lalu DirectML, 
 `from rfdetr import RFDETRBase; RFDETRBase().export()` (varian lain: `RFDETRNano`, `RFDETRSmall`, `RFDETRMedium`, `RFDETRLarge`). Unggah `inference_model.onnx` di Pengaturan > Model deteksi.
 Model DETR dikenali otomatis dari dua keluarannya (kotak dan logit kelas); tanpa NMS, praprosesnya resize biasa dengan normalisasi ImageNet. Hanya model COCO bawaan
 (mobil, motor, bus, truk) yang dipetakan; model hasil latih sendiri dengan kelas lain akan diberi peringatan. Bisa dijalankan lewat ONNX Runtime maupun OpenVINO.
+**Segmentasi (YOLOv8/v11-seg):** ekspor `yolo export model=yolov8n-seg.pt format=onnx imgsz=640` (atau `format=openvino`), lalu unggah seperti model biasa.
+Terdeteksi otomatis (dua keluaran: deteksi + prototipe mask). Kendaraan digambar mengikuti bentuk maskenya (Pengaturan > *Gambar mask segmentasi*), dan
+kepadatan bisa dihitung dari luas mask (*Kepadatan dari luas mask*; luas mask ~60-70% luas kotak, turunkan *Luas kendaraan saat dianggap penuh* setara).
+Hitungan, kecepatan, dan arah tetap memakai kotak. Model seg lebih lambat sedikit daripada model kotak.
+
 RF-DETR lebih akurat tetapi jauh lebih berat daripada YOLO nano; di CPU i5 generasi 6, coba varian Nano/Small dan turunkan *Frekuensi deteksi*.
 
 **OpenVINO (opsional, CPU/GPU Intel):** `pip install openvino`, lalu pilih *Mesin inferensi* = OpenVINO dan *Perangkat* = CPU atau GPU Intel di Pengaturan > Deteksi

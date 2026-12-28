@@ -4,13 +4,29 @@ from functools import lru_cache
 from .capture import import_cv2
 
 
-def encode_jpeg(frame, quality=80, max_width=1280):
-    """Frame BGR (numpy) -> bytes JPEG, diperkecil bila lebih lebar dari max_width."""
+def target_size(width, height, max_width=0, max_height=0, min_width=0):
+    """Ukuran keluaran tanpa mengubah rasio: diperkecil agar muat di batas maksimum, atau diperbesar
+    sampai lebar minimum. Batas maksimum selalu menang bila bertentangan."""
+    scale = 1.0
+    if min_width and width < min_width:
+        scale = min_width / width
+    if max_width and width * scale > max_width:
+        scale = max_width / width
+    if max_height and height * scale > max_height:
+        scale = max_height / height
+    if abs(scale - 1.0) < 1e-6:
+        return width, height
+    return max(1, int(round(width * scale))), max(1, int(round(height * scale)))
+
+
+def encode_jpeg(frame, quality=80, max_width=1280, max_height=0, min_width=0):
+    """Frame BGR (numpy) -> bytes JPEG, diperkecil/diperbesar sesuai batas resolusi tayangan."""
     cv2 = import_cv2()
     height, width = frame.shape[:2]
-    if max_width and width > max_width:
-        new_height = max(1, int(height * max_width / width))
-        frame = cv2.resize(frame, (max_width, new_height), interpolation=cv2.INTER_AREA)
+    new_w, new_h = target_size(width, height, max_width, max_height, min_width)
+    if (new_w, new_h) != (width, height):
+        method = cv2.INTER_AREA if new_w < width else cv2.INTER_LINEAR
+        frame = cv2.resize(frame, (new_w, new_h), interpolation=method)
     ok, buffer = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
     if not ok:
         raise RuntimeError("Gagal menyandikan frame ke JPEG")

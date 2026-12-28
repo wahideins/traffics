@@ -38,12 +38,13 @@ def _empty_counts():
 class TrafficAnalyzer:
     def __init__(self, *, speed_limit, calibration=None, dir_a="Arah A", dir_b="Arah B",
                  track_max_age=1.5, track_min_hits=3, track_high_conf=0.35, track_low_conf=0.1,
-                 full_occupancy=FULL_OCCUPANCY, clock=time.time):
+                 full_occupancy=FULL_OCCUPANCY, mask_area=False, clock=time.time):
         self.speed_limit = speed_limit
         self.calibration = calibration or Calibration()
         self.dir_a, self.dir_b = dir_a, dir_b
         self._clock = clock
         self._full = full_occupancy
+        self._mask_area = bool(mask_area)
         self._lock = threading.RLock()
         self._max_age = track_max_age
         self._zone_state = {}  # id track -> {zone, since, last}
@@ -122,7 +123,7 @@ class TrafficAnalyzer:
             self._check_congestion(t, road)
             self._overlay = [
                 {
-                    "id": tr.id, "cls": tr.cls, "box": tr.box, "speed": tr.speed_kmh,
+                    "id": tr.id, "cls": tr.cls, "box": tr.box, "speed": tr.speed_kmh, "polygon": tr.polygon if tr.missed == 0 else None,
                     "wrong": tr.wrong_flagged,
                     "speeding": tr.speed_kmh is not None and tr.speed_kmh > self.speed_limit,
                     **self._zone_info(tr.id, t),
@@ -554,11 +555,14 @@ class TrafficAnalyzer:
             self._add_event(t, "wrong", f"{CLASS_NAMES[tr.cls]} melawan arah", lane, "high", track=tr, cls=tr.cls)
 
     def _update_density(self, tracks, frame_area, t):
-        total = sum(tr.area for tr in tracks)
+        def area_of(tr):
+            return tr.mask_area if self._mask_area and tr.mask_area else tr.area
+
+        total = sum(area_of(tr) for tr in tracks)
         raw = min(100.0, total / (frame_area * self._full) * 100.0)
         self._density = raw if self._frames == 0 else 0.7 * self._density + 0.3 * raw
         for key in ("a", "b"):
-            area = sum(tr.area for tr in tracks if getattr(tr, "direction", None) == key)
+            area = sum(area_of(tr) for tr in tracks if getattr(tr, "direction", None) == key)
             raw_dir = min(100.0, area / (frame_area * self._full / 2) * 100.0)
             self._dir_density[key] = 0.7 * self._dir_density[key] + 0.3 * raw_dir
         bucket = self._bucket(t)

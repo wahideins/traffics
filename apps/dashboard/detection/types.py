@@ -9,6 +9,14 @@ class Detection:
     box: Tuple[float, float, float, float]  # x1, y1, x2, y2 (piksel frame)
     score: float
     cls: str  # kunci kelas dashboard: motor | mobil | bus | truk
+    polygon: Optional[tuple] = None  # kontur mask segmentasi ((x, y), ...) piksel frame; None bila model hanya kotak
+    mask_area: Optional[float] = None  # luas mask (piksel frame)
+
+    def shifted(self, dx, dy):
+        """Salinan yang digeser (mis. dari koordinat potongan area ke frame penuh)."""
+        b = self.box
+        poly = tuple((x + dx, y + dy) for x, y in self.polygon) if self.polygon else self.polygon
+        return Detection((b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy), self.score, self.cls, poly, self.mask_area)
 
 
 @dataclass
@@ -27,6 +35,8 @@ class Track:
     speed_kmh: Optional[float] = None
     s_prev: Optional[float] = None
     direction: Optional[str] = None  # a | b | None (arah gerak terkini)
+    polygon: Optional[tuple] = None  # kontur mask terbaru (model segmentasi)
+    mask_area: Optional[float] = None
 
     @property
     def ground(self):
