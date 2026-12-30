@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import accounts, admin_panel, cameras, clips, pages, panels
+from .views import accounts, admin_panel, cameras, clips, pages, panels, reports
 from .views.landing import pages as landing
 from .views.verifier import queue as verifier
 
@@ -24,6 +24,9 @@ urlpatterns = [
     path("publik/kamera/<slug:code>/frame.jpg", landing.frame, name="landing_frame"),
     # Dashboard (butuh login)
     path("dashboard/", pages.index, name="index"),
+    # Laporan harian
+    path("laporan/", reports.daily, name="report"),
+    path("laporan/unduh.csv", reports.daily_csv, name="report_csv"),
     # Potongan HTML per panel (dipakai JS untuk pembaruan berkala)
     path("panels/<slug:name>/", panels.panel, name="panel"),
     # Kelola kamera

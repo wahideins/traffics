@@ -29,10 +29,49 @@ BUCKET_KEEP_SECONDS = 25 * 3600
 MAX_EVENTS = 200
 ZONE_EXIT_GRACE = 0.8  # detik di luar zona sebelum kunjungan dianggap selesai
 STATE_VERSION = 1
+HISTORY_DAYS = 120  # lama riwayat ringkasan harian yang disimpan untuk laporan
 
 
 def _empty_counts():
     return {"a": {k: 0 for k in CLASS_KEYS}, "b": {k: 0 for k in CLASS_KEYS}}
+
+
+def build_day_summary(date, counts, hist, speed_sum, speed_n, speed_max, speeding, wrong, buckets):
+    """Ringkasan satu hari untuk laporan harian. `buckets`: {menit_epoch: {"c": {kelas: n}, "d": [jumlah, n]}}."""
+    by_cls = {k: counts["a"].get(k, 0) + counts["b"].get(k, 0) for k in CLASS_KEYS}
+    hours = [{"h": h, "total": 0, "classes": {k: 0 for k in CLASS_KEYS}, "d": [0.0, 0]} for h in range(24)]
+    for minute, bucket in buckets.items():
+        when = datetime.fromtimestamp(int(minute) * 60)
+        if when.strftime("%Y-%m-%d") != date:
+            continue
+        row = hours[when.hour]
+        for k, n in bucket["c"].items():
+            if k in row["classes"]:
+                row["classes"][k] += n
+                row["total"] += n
+        row["d"][0] += bucket["d"][0]
+        row["d"][1] += bucket["d"][1]
+    hourly = [
+        {"h": r["h"], "total": r["total"], "classes": r["classes"],
+         "density": round(r["d"][0] / r["d"][1], 1) if r["d"][1] else None}
+        for r in hours
+    ]
+    peak = max(hourly, key=lambda r: r["total"])
+    return {
+        "date": date,
+        "counts": {d: {k: int(counts[d].get(k, 0)) for k in CLASS_KEYS} for d in ("a", "b")},
+        "total": sum(by_cls.values()),
+        "by_cls": by_cls,
+        "hist": list(hist),
+        "speed_avg": round(speed_sum / speed_n, 1) if speed_n else None,
+        "speed_max": round(speed_max, 1) if speed_n else None,
+        "speed_n": int(speed_n),
+        "speeding": int(speeding),
+        "wrong": int(wrong),
+        "hours": hourly,
+        "peak_hour": peak["h"] if peak["total"] else None,
+        "peak_total": peak["total"],
+    }
 
 
 class TrafficAnalyzer:
@@ -64,6 +103,7 @@ class TrafficAnalyzer:
         self.on_violation = None  # callback(info, box, frame_size) untuk pelanggaran; dipasang manager
 
         self._date = self._today(clock())
+        self._history = {}  # tanggal -> ringkasan hari yang sudah selesai
         self._counts = _empty_counts()
         self._hist = [0] * len(SPEED_BINS)
         self._speed_sum = 0.0
@@ -402,6 +442,7 @@ class TrafficAnalyzer:
                 "wrong_today": self._wrong_today,
                 "events": list(self._events),
                 "buckets": {str(m): b for m, b in self._buckets.items()},
+                "history": dict(self._history),
             }
 
     def load_state(self, state, t=None):
@@ -411,6 +452,14 @@ class TrafficAnalyzer:
                 return False
             with self._lock:
                 t = self._clock() if t is None else t
+                for day, summary in (state.get("history") or {}).items():
+                    if isinstance(summary, dict) and summary.get("date") == day:
+                        self._history[day] = summary
+                if state["date"] != self._today(t):  # server mati melewati tengah malam: arsipkan hari yang tertinggal
+                    old = {int(m): b for m, b in state.get("buckets", {}).items()}
+                    self._archive(build_day_summary(
+                        state["date"], state["counts"], state["hist"], state["speed_sum"], state["speed_n"],
+                        state["speed_max"], state["speeding"], state["wrong_today"], old))
                 cutoff = int((t - BUCKET_KEEP_SECONDS) // 60)
                 self._buckets = {
                     int(m): {"c": dict(b["c"]), "d": list(b["d"])}
@@ -440,9 +489,33 @@ class TrafficAnalyzer:
     def _road(self):
         return RoadModel(self.calibration, *self._frame_size) if self._frame_size else None
 
+    def _summary_now(self):
+        return build_day_summary(self._date, self._counts, self._hist, self._speed_sum, self._speed_n,
+                                 self._speed_max, self._speeding, self._wrong_today, self._buckets)
+
+    def _archive(self, summary):
+        if summary["total"] or summary["speeding"] or summary["wrong"]:  # hari kosong tidak disimpan
+            self._history[summary["date"]] = summary
+            for old in sorted(self._history)[:-HISTORY_DAYS]:
+                del self._history[old]
+
+    def daily_summary(self, date=None, t=None):
+        """Ringkasan harian: hari ini (langsung) atau tanggal lampau dari riwayat. None bila tidak ada data."""
+        with self._lock:
+            t = self._clock() if t is None else t
+            self._roll_day(t)
+            if date is None or date == self._date:
+                return self._summary_now()
+            return self._history.get(date)
+
+    def history_dates(self):
+        with self._lock:
+            return sorted(self._history)
+
     def _roll_day(self, t):
         today = self._today(t)
         if today != self._date:
+            self._archive(self._summary_now())
             self._date = today
             self._counts = _empty_counts()
             self._hist = [0] * len(SPEED_BINS)

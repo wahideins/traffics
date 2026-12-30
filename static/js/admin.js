@@ -10,11 +10,20 @@ import { initClipViewer } from "./modules/clip-viewer.js";
 import { initTableLabels } from "./modules/table-labels.js";
 
 const root = qs("[data-admin]");
-const menu = initAdminMenu(root);
-initTableLabels();
-initClipViewer(root);
-initAccounts(root);
-initCameraLocation(root, () => location.reload());
+// Satu modul yang galat tidak boleh mematikan tombol Simpan/Unggah di bawah: jalankan terpisah dan catat galatnya.
+function safely(name, fn) {
+  try {
+    return fn();
+  } catch (err) {
+    console.error(`[admin] ${name} gagal dimulai:`, err);
+    return undefined;
+  }
+}
+const menu = safely("menu", () => initAdminMenu(root));
+safely("table-labels", () => initTableLabels());
+safely("klip", () => initClipViewer(root));
+safely("akun", () => initAccounts(root));
+safely("lokasi", () => initCameraLocation(root, () => location.reload()));
 const statusEl = qs("[data-admin-status]");
 
 function say(text, kind = "info") {
@@ -61,7 +70,7 @@ form.addEventListener("submit", async (event) => {
   });
   const firstKey = Object.keys(errors)[0];
   const bad = firstKey && qs(`[data-error-for="${firstKey}"]`, form)?.closest("[data-panel]");
-  if (bad) menu.show(bad.id);
+  if (bad) menu?.show(bad.id);
   say(Object.keys(errors).length ? "Ada isian yang perlu diperbaiki." : message(res), "error");
 });
 
@@ -121,4 +130,4 @@ setInterval(async () => {
   } catch { /* abaikan */ }
 }, 3000);
 
-initCameraAdmin();
+safely("kamera", () => initCameraAdmin());

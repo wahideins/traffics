@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Laporan harian · TrafficSense{% endblock %}
+{% block content %}
+<main class="report">
+  <header class="admin-head report__head">
+    <div class="admin-head__main">
+      <div>
+        <h1 class="admin-title">Laporan harian</h1>
+        <p class="admin-sub">{% if report %}{{ report.camera.name }} · {{ report.title }}{% else %}Ringkasan lalu lintas per hari.{% endif %}</p>
+      </div>
+    </div>
+    <div class="admin-head__side report__noprint">
+      <a class="btn btn--ghost btn--sq" data-tip="Ke dashboard" aria-label="Ke dashboard" href="{% url 'dashboard:index' %}">{% include "includes/icon.html" with name="home" size=18 %}</a>
+      {% if report %}
+      <a class="btn btn--ghost btn--sq" data-tip="Unduh CSV" aria-label="Unduh CSV" href="{% url 'dashboard:report_csv' %}?kamera={{ camera.id }}&tanggal={{ iso }}">{% include "includes/icon.html" with name="download" size=18 %}</a>
+      <button type="button" class="btn btn--ghost btn--sq" data-tip="Cetak / simpan PDF" aria-label="Cetak" onclick="window.print()">{% include "includes/icon.html" with name="upload" size=18 %}</button>
+      {% endif %}
+    </div>
+  </header>
+
+  {% if not camera %}
+  <section class="card"><p class="admin-sub">Belum ada kamera. Tambahkan kamera di halaman Pengaturan.</p></section>
+  {% else %}
+  <form class="card report__filter report__noprint" method="get" action="{% url 'dashboard:report' %}">
+    <label class="form-field"><span class="form-field__label">Kamera</span>
+      <select class="input" name="kamera" onchange="this.form.submit()">
+        {% for c in cameras %}<option value="{{ c.id }}"{% if c.id == camera.id %} selected{% endif %}>{{ c.name }}</option>{% endfor %}
+      </select></label>
+    <label class="form-field"><span class="form-field__label">Tanggal</span>
+      <input class="input" type="date" name="tanggal" value="{{ iso }}" max="{{ max_date }}" onchange="this.form.submit()"></label>
+    <div class="report__nav">
+      <a class="btn btn--ghost" href="?kamera={{ camera.id }}&tanggal={{ prev_iso }}">← Sehari sebelumnya</a>
+      {% if next_iso %}<a class="btn btn--ghost" href="?kamera={{ camera.id }}&tanggal={{ next_iso }}">Sehari sesudahnya →</a>{% endif %}
+    </div>
+    <noscript><button class="btn btn--primary" type="submit">Tampilkan</button></noscript>
+  </form>
+
+  {% if not report.summary or not report.has_data %}
+  <section class="card">
+    <p><strong>Tidak ada data lalu lintas untuk {{ report.title }}.</strong></p>
+    <p class="admin-sub">Riwayat harian mulai tersimpan sejak fitur ini aktif dan hanya untuk hari saat kamera dan deteksi berjalan.
+      {% if known_dates %}Tanggal yang tersedia: {% for d in known_dates %}<a href="?kamera={{ camera.id }}&tanggal={{ d }}">{{ d }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
+  </section>
+  {% else %}
+  {% if report.is_today %}<p class="admin-sub report__note">Hari ini masih berjalan; angka bertambah sampai tengah malam.</p>{% endif %}
+
+  <section class="report__kpis">
+    <div class="report__kpi"><span class="report__kpi-label">Total kendaraan</span><strong>{{ report.total }}</strong></div>
+    <div class="report__kpi"><span class="report__kpi-label">Jam tersibuk</span><strong>{{ report.peak_text }}</strong></div>
+    <div class="report__kpi"><span class="report__kpi-label">Kecepatan rata-rata</span><strong>{{ report.speed_avg }}</strong><span class="admin-sub">tertinggi {{ report.speed_max }}</span></div>
+    <div class="report__kpi"><span class="report__kpi-label">Pelanggaran</span><strong>{{ report.violations.total }}</strong>
+      <span class="admin-sub">kecepatan {{ report.violations.speed }} · lawan arah {{ report.violations.wrong }}</span></div>
+  </section>
+
+  <section class="card">
+    <h2 class="card__title">Jumlah kendaraan per jam</h2>
+    <div class="report__bars" role="img" aria-label="Grafik jumlah kendaraan per jam">
+      {% for r in report.hours %}
+      <div class="report__bar{% if r.peak %} is-peak{% endif %}" title="{{ r.h_label }}.00 · {{ r.total }} kendaraan · kepadatan {{ r.density_text }}">
+        <span class="report__bar-fill" style="height: {{ r.bar }}%"></span>
+        <span class="report__bar-label">{{ r.h_label }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <div class="report__cols">
+    <section class="card">
+      <h2 class="card__title">Menurut jenis dan arah</h2>
+      <table class="report__table">
+        <thead><tr><th>Jenis</th><th>{{ camera.dir_a }}</th><th>{{ camera.dir_b }}</th><th>Total</th><th>%</th></tr></thead>
+        <tbody>
+          {% for c in report.classes %}<tr><td>{{ c.name }}</td><td>{{ c.a }}</td><td>{{ c.b }}</td><td>{{ c.total }}</td><td>{{ c.pct }}</td></tr>{% endfor %}
+          <tr><td><strong>Total</strong></td><td><strong>{{ report.side_a }}</strong></td><td><strong>{{ report.side_b }}</strong></td><td><strong>{{ report.total }}</strong></td><td>100</td></tr>
+        </tbody>
+      </table>
+    </section>
+    <section class="card">
+      <h2 class="card__title">Sebaran kecepatan</h2>
+      {% if report.speed_ready %}
+      <div class="report__hbars">
+        {% for b in report.bins %}<div class="report__hrow"><span>{{ b.label }}</span><span class="report__hbar"><span style="width: {{ b.bar }}%"></span></span><span>{{ b.count }}</span></div>{% endfor %}
+      </div>
+      <p class="admin-sub">Batas kecepatan {{ camera.speed_limit }} km/j · melebihi batas {{ report.summary.speeding }} kendaraan.</p>
+      {% else %}
+      <p class="admin-sub">Kecepatan belum terukur. Kalibrasi skala (jarak referensi) dulu di Pengaturan.</p>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="card">
+    <h2 class="card__title">Pelanggaran tercatat</h2>
+    <p>Kecepatan <strong>{{ report.violations.speed }}</strong> · lawan arah <strong>{{ report.violations.wrong }}</strong> · total <strong>{{ report.violations.total }}</strong></p>
+    <p class="admin-sub">Diverifikasi benar {{ report.violations.confirmed }} · salah deteksi {{ report.violations.rejected }} · belum diverifikasi {{ report.violations.unverified }}.
+      Lawan arah menurut penghitung: {{ report.summary.wrong }}.</p>
+  </section>
+  {% endif %}
+  {% endif %}
+</main>
+{% endblock %}

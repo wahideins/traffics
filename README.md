@@ -317,6 +317,7 @@ Tombol "Lihat klip" belum terhubung. Struktur tambahan: `services/{rtsp_url,came
 
 Atur model deteksi dan parameter tanpa menyunting environment:
 
+- **Laporan harian** (menu dashboard > Laporan harian, `/laporan/`): ringkasan satu hari per kamera: total dan jam tersibuk, jumlah per jam, jenis dan arah, sebaran kecepatan, pelanggaran. Bisa dicetak/disimpan PDF dan diunduh CSV (pemisah titik koma). Ringkasan hari yang selesai disimpan otomatis bersama keadaan analitik (maks. 120 hari); riwayat baru mulai terkumpul sejak versi ini berjalan.
 - **Model**: unggah model YOLO atau RF-DETR (`.onnx`) atau model OpenVINO (pilih `.xml` dan `.bin` sekaligus; maks 400 MB), uji kecepatan di komputer ini, pakai, atau hapus. Tombol uji bisa mencoba mesin (ONNX Runtime/OpenVINO) dan perangkat (CPU/GPU) sementara untuk membandingkan kecepatan tanpa mengubah pengaturan. Berkas ada di `data/models/` (ubah dengan `TRAFFICSENSE_MODELS_DIR`).
 - **Parameter**: perangkat (CPU/CUDA/DirectML), ukuran masukan, ambang skor, NMS, fps deteksi, pelacakan, kepadatan, serta transport/lebar/kualitas/fps tayangan. Tersimpan di `data/settings.json`; "Kembalikan ke bawaan" menghapusnya. Menyimpan memulai ulang semua kamera.
 - **Kamera**: mulai ulang, reset hitungan, lihat kinerja (fps, ms, perangkat).

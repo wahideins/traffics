@@ -34,6 +34,7 @@
   <a class="admin-nav" href="#kejadian">Kejadian terbaru</a>
   {% endif %}
   <div class="admin-drawer__group">Halaman lain</div>
+  <a class="admin-nav" href="{% url 'dashboard:report' %}{% if camera %}?kamera={{ camera.id }}{% endif %}">Laporan harian</a>
   <a class="admin-nav" href="{% url 'dashboard:landing' %}">Peta kamera publik</a>
   {% if is_verifier %}<a class="admin-nav" href="{% url 'dashboard:verifier' %}">Verifikasi pelanggaran</a>{% endif %}
   {% if user.is_staff or user.is_superuser %}<a class="admin-nav" href="{% url 'dashboard:admin_panel' %}">Pengaturan</a>{% endif %}
